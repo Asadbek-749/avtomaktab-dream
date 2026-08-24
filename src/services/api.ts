@@ -38,6 +38,9 @@ class ApiService {
   async deleteBranch(id: string): Promise<void> {
     await apiInstance.delete(`/branches/${id}`);
   }
+  async hardDeleteBranch(id: string): Promise<void> {
+    await apiInstance.delete(`/branches/${id}/hard`);
+  }
 
   // --- Users ---
   async getUsers(): Promise<User[]> {
@@ -54,6 +57,9 @@ class ApiService {
   }
   async deleteUser(id: string): Promise<void> {
     await apiInstance.delete(`/users/${id}`);
+  }
+  async hardDeleteUser(id: string): Promise<void> {
+    await apiInstance.delete(`/users/${id}/hard`);
   }
 
   // --- Students ---

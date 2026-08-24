@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { IconPlus, IconSearch, IconCheck, IconDownload, IconArrowBackUp, IconEdit, IconUsers, IconCar, IconClock, IconCalendarEvent, IconChevronRight } from '@tabler/icons-react';
+import { IconPlus, IconSearch, IconCheck, IconDownload, IconArrowBackUp, IconEdit, IconUsers, IconCar, IconClock, IconCalendarEvent, IconChevronRight, IconUser, IconBooks, IconActivity } from '@tabler/icons-react';
 import { motion } from 'framer-motion';
 import { useGroupStore } from '../../../store/groupStore';
 import { useStudentStore } from '../../../store/studentStore';
@@ -48,6 +48,8 @@ export const GroupsPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedGroup, setSelectedGroup] = useState<any>(null);
   const [editingGroup, setEditingGroup] = useState<any>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 12;
   const [ConfirmDialog, confirm] = useConfirm();
 
   const { register, handleSubmit, reset, formState: { errors } } = useRHForm<GroupForm>({
@@ -80,6 +82,10 @@ export const GroupsPage = () => {
     const matchTab = g.status === 'active';
     return matchSearch && matchBranch && matchTab;
   });
+
+  const totalPages = Math.ceil(filteredGroups.length / itemsPerPage);
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const paginatedGroups = filteredGroups.slice(startIndex, startIndex + itemsPerPage);
 
   const onSubmit = (data: GroupForm) => {
     if (user) {
@@ -200,18 +206,18 @@ export const GroupsPage = () => {
             placeholder="Qidiruv..."
             className="pl-10"
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
           />
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredGroups.length === 0 ? (
+        {paginatedGroups.length === 0 ? (
           <div className="col-span-full py-12 text-center text-text-muted">
             Guruhlar topilmadi
           </div>
         ) : (
-          filteredGroups.map((group, i) => (
+          paginatedGroups.map((group, i) => (
             <motion.div 
               key={group.id}
               initial={{ opacity: 0, y: 20 }}
@@ -219,7 +225,6 @@ export const GroupsPage = () => {
               transition={{ delay: i * 0.1 }}
             >
               <Card className="hover:-translate-y-2 transition-all duration-500 shadow-xl hover:shadow-2xl border-0 overflow-hidden group/card relative rounded-[20px] bg-bg-base dark:bg-bg-card flex flex-col">
-                {/* Header (Dark Gradient) */}
                 <div 
                   className="px-5 py-5 cursor-pointer relative bg-gradient-to-r from-slate-900 to-indigo-950 overflow-hidden"
                   onClick={() => handleViewGroupStudents(group)}
@@ -228,7 +233,6 @@ export const GroupsPage = () => {
 
                   <div className="flex justify-between items-start relative z-10">
                     <div className="flex items-center gap-3">
-                      {/* Car Icon Box */}
                       <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-400/30 flex items-center justify-center text-indigo-300 shadow-[0_0_15px_rgba(99,102,241,0.2)]">
                         <IconCar size={26} stroke={1.5} />
                       </div>
@@ -248,62 +252,71 @@ export const GroupsPage = () => {
                       </div>
                     </div>
                     
-                    {/* Floating Student Badge */}
-                    <div className="flex flex-col items-end">
-                      <span className="bg-white/10 backdrop-blur-md border border-white/20 text-white px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5">
-                        <IconUsers size={16} />
-                        {students.filter(s => s.groupId === group.id).length}
-                      </span>
+                    <div 
+                      className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white backdrop-blur-md transition-colors"
+                      title="O'quvchilar ro'yxatini yuklash"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleExportGroup(group);
+                      }}
+                    >
+                      <IconDownload size={20} />
                     </div>
                   </div>
                 </div>
 
-                {/* Body (Schedule Rows) */}
                 <div className="p-4 pb-2 flex-1 bg-white dark:bg-[#0B0F19] relative z-20 -mt-3 rounded-t-[20px]">
-                  <div className="space-y-2">
-                    {group.schedule.map((slot, idx) => {
-                      const styles = [
-                        { leftBorder: 'border-indigo-500', iconBg: 'bg-indigo-100 dark:bg-indigo-500/20', iconText: 'text-indigo-600 dark:text-indigo-400', timeBg: 'bg-indigo-50 dark:bg-indigo-500/10', timeText: 'text-indigo-700 dark:text-indigo-300' },
-                        { leftBorder: 'border-sky-500', iconBg: 'bg-sky-100 dark:bg-sky-500/20', iconText: 'text-sky-600 dark:text-sky-400', timeBg: 'bg-sky-50 dark:bg-sky-500/10', timeText: 'text-sky-700 dark:text-sky-300' },
-                        { leftBorder: 'border-emerald-500', iconBg: 'bg-emerald-100 dark:bg-emerald-500/20', iconText: 'text-emerald-600 dark:text-emerald-400', timeBg: 'bg-emerald-50 dark:bg-emerald-500/10', timeText: 'text-emerald-700 dark:text-emerald-300' }
-                      ];
-                      const style = styles[idx % 3];
-                      
-                      const uzbekDays: Record<string, string> = {
-                        mon: 'Dush',
-                        tue: 'Sesh',
-                        wed: 'Chor',
-                        thu: 'Pay',
-                        fri: 'Juma',
-                        sat: 'Shan',
-                        sun: 'Yak'
+                  {group.teacherId && (
+                    <div className="flex items-center gap-2 mb-4 px-1">
+                      <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-white/5 flex items-center justify-center text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-white/10">
+                        <IconUser size={14} />
+                      </div>
+                      <span className="text-sm font-semibold text-text-primary">
+                        {users.find(u => u.id === group.teacherId)?.name || 'Noma\'lum o\'qituvchi'}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="space-y-2 mt-2">
+                    {group.schedule.map((slot: any, idx: number) => {
+                      const daysMap: Record<string, string> = {
+                        'mon': 'Dushanba', 'tue': 'Seshanba', 'wed': 'Chorshanba',
+                        'thu': 'Payshanba', 'fri': 'Juma', 'sat': 'Shanba', 'sun': 'Yakshanba'
                       };
-                      const dayName = uzbekDays[slot.day.toLowerCase()] || slot.day.substring(0, 3);
+                      
+                      const style = slot.type === 'theory' 
+                        ? { leftBorder: 'border-indigo-500', iconBg: 'bg-indigo-100 dark:bg-indigo-500/20', iconText: 'text-indigo-600 dark:text-indigo-400', timeBg: 'bg-indigo-50 dark:bg-indigo-500/10', timeText: 'text-indigo-700 dark:text-indigo-300' }
+                        : slot.type === 'practice'
+                        ? { leftBorder: 'border-sky-500', iconBg: 'bg-sky-100 dark:bg-sky-500/20', iconText: 'text-sky-600 dark:text-sky-400', timeBg: 'bg-sky-50 dark:bg-sky-500/10', timeText: 'text-sky-700 dark:text-sky-300' }
+                        : { leftBorder: 'border-emerald-500', iconBg: 'bg-emerald-100 dark:bg-emerald-500/20', iconText: 'text-emerald-600 dark:text-emerald-400', timeBg: 'bg-emerald-50 dark:bg-emerald-500/10', timeText: 'text-emerald-700 dark:text-emerald-300' };
 
                       return (
                         <div key={idx} className={`flex items-center justify-between p-2 rounded-xl bg-slate-50 dark:bg-white/5 border-l-[3px] border-y border-r border-border/40 hover:shadow-md transition-shadow ${style.leftBorder}`}>
-                          <div className="flex items-center gap-2">
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${style.iconBg} ${style.iconText}`}>
-                              <IconClock size={16} stroke={1.5} />
+                          <div className="flex items-center gap-3">
+                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${style.iconBg} ${style.iconText}`}>
+                              {slot.type === 'theory' ? <IconBooks size={18} /> : slot.type === 'practice' ? <IconCar size={18} /> : <IconActivity size={18} />}
                             </div>
-                            <span className="font-bold text-text-primary text-sm w-9">{dayName}</span>
+                            <div className="flex flex-col">
+                              <span className="text-[13px] font-bold text-text-primary leading-none mb-1">
+                                {daysMap[slot.day] || slot.day}
+                              </span>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2 flex-1 justify-center">
-                            <span className={`px-2 py-0.5 rounded-md font-bold text-xs ${style.timeBg} ${style.timeText}`}>
+                          
+                          <div className="flex items-center gap-2">
+                            <span className={`px-2 py-1 rounded-md text-[13px] font-bold ${style.timeBg} ${style.timeText}`}>
                               {slot.startTime}
                             </span>
                             <span className="text-xs font-medium text-text-muted">
                               ({slot.type === 'theory' ? 'Nazariya' : 'Amaliyot'})
                             </span>
                           </div>
-                          <IconChevronRight size={16} className="text-text-muted/50" />
                         </div>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Footer (Action Buttons) */}
                 <div className="p-4 pt-3 bg-white dark:bg-[#0B0F19] grid grid-cols-2 gap-3" onClick={(e) => e.stopPropagation()}>
                   <div 
                     className="flex flex-row items-center justify-center gap-2 py-2.5 rounded-xl border border-border/50 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 hover:border-indigo-500/30 transition-all cursor-pointer text-center group/btn"
@@ -336,6 +349,47 @@ export const GroupsPage = () => {
           ))
         )}
       </div>
+
+      {totalPages > 1 && (
+        <div className="flex justify-between items-center px-4 py-4 bg-bg-card border border-border rounded-xl mt-4">
+          <p className="text-sm text-text-muted">
+            Jami {filteredGroups.length} ta guruhdan {startIndex + 1}-{Math.min(startIndex + itemsPerPage, filteredGroups.length)}
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              disabled={currentPage === 1}
+            >
+              Oldingi
+            </Button>
+            <div className="flex items-center gap-1">
+              {Array.from({ length: totalPages }).map((_, i) => (
+                <button
+                  key={i}
+                  onClick={() => setCurrentPage(i + 1)}
+                  className={`w-8 h-8 rounded-md text-sm font-medium transition-colors ${
+                    currentPage === i + 1 
+                      ? 'bg-accent text-white' 
+                      : 'text-text-secondary hover:bg-bg-hover'
+                  }`}
+                >
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              disabled={currentPage === totalPages}
+            >
+              Keyingi
+            </Button>
+          </div>
+        </div>
+      )}
 
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editingGroup ? "Guruhni tahrirlash" : "Yangi guruh yaratish"}>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">

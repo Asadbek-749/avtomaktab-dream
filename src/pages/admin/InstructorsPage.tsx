@@ -46,7 +46,7 @@ export const InstructorsPage = () => {
   const fetchData = async () => {
     try {
       const users = await api.getUsers();
-      let instructorList = users.filter((u: any) => u.role === 'instructor');
+      let instructorList = users.filter((u: any) => u.role === 'instructor' && !u.isDeleted);
       if (currentUser?.role === 'admin') {
         instructorList = instructorList.filter((u: any) => u.branchId === currentUser.branchId);
       }
@@ -122,7 +122,7 @@ export const InstructorsPage = () => {
   };
 
   const handleDelete = async (id: string) => {
-    if (await confirm("Rostdan ham o'chirmoqchimisiz?")) {
+    if (await confirm("Rostdan ham arxivga o'tkazmoqchimisiz?")) {
       await api.deleteUser(id);
       fetchData();
     }
@@ -247,7 +247,7 @@ export const InstructorsPage = () => {
                   <button onClick={(e) => { e.stopPropagation(); handleOpenModal(instructor); }} className="text-accent hover:text-white hover:bg-accent p-1.5 rounded-md transition-colors" title="Tahrirlash">
                     <IconEdit size={16} stroke={2} />
                   </button>
-                  <button onClick={(e) => { e.stopPropagation(); handleDelete(instructor.id); }} className="text-red-500 hover:text-white hover:bg-red-500 p-1.5 rounded-md transition-colors" title="O'chirish">
+                  <button onClick={(e) => { e.stopPropagation(); handleDelete(instructor.id); }} className="text-red-500 hover:text-white hover:bg-red-500 p-1.5 rounded-md transition-colors" title="Arxivga o'tkazish">
                     <IconTrash size={16} stroke={2} />
                   </button>
                 </div>

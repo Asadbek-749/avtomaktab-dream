@@ -32,6 +32,7 @@ export const AdminsPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<any>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [activeTab, setActiveTab] = useState<'faol' | 'bloklangan'>('faol');
   const [ConfirmDialog, confirm] = useConfirm();
 
   useEffect(() => {
@@ -39,7 +40,11 @@ export const AdminsPage = () => {
     fetchBranches();
   }, [fetchUsers, fetchBranches]);
 
-  const nonSuperAdmins = users.filter(u => u.role !== 'superadmin');
+  const nonSuperAdmins = users.filter(u => 
+    u.role !== 'superadmin' && 
+    !u.isDeleted && 
+    (activeTab === 'faol' ? u.isActive : !u.isActive)
+  );
 
   // Schema for add vs edit (password optional on edit)
   const schema = z.object({
@@ -120,11 +125,25 @@ export const AdminsPage = () => {
         </Button>
       </div>
 
+      <div className="flex border-b border-border/50 gap-6">
+        <button
+          onClick={() => setActiveTab('faol')}
+          className={`pb-3 text-sm font-semibold transition-colors relative ${activeTab === 'faol' ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}
+        >
+          Faol
+          {activeTab === 'faol' && <motion.div layoutId="adminTab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent rounded-t-full" />}
+        </button>
+        <button
+          onClick={() => setActiveTab('bloklangan')}
+          className={`pb-3 text-sm font-semibold transition-colors relative ${activeTab === 'bloklangan' ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}
+        >
+          Bloklangan
+          {activeTab === 'bloklangan' && <motion.div layoutId="adminTab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent rounded-t-full" />}
+        </button>
+      </div>
+
       <Card>
-        <CardHeader>
-          <CardTitle>Xodimlar ro'yxati</CardTitle>
-        </CardHeader>
-        <CardContent className="overflow-x-auto">
+        <CardContent className="overflow-x-auto pt-6">
           <Table>
             <TableHeader>
               <TableRow>
@@ -182,9 +201,9 @@ export const AdminsPage = () => {
                         variant="outline" 
                         size="sm" 
                         className="w-8 h-8 p-0"
-                        title="O'chirish"
+                        title="Arxivga o'tkazish"
                         onClick={async () => {
-                          if(await confirm("Haqiqatdan ham bu xodimni o'chirmoqchimisiz?")) deleteUser(user.id);
+                          if(await confirm("Haqiqatdan ham bu xodimni arxivga o'tkazmoqchimisiz?")) deleteUser(user.id);
                         }}
                       >
                         <IconTrash size={16} className="text-danger" />

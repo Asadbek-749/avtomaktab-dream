@@ -15,6 +15,7 @@ model User {
   phone        String
   role         String   // 'superadmin', 'admin', 'teacher', 'instructor'
   isActive     Boolean  @default(true)
+  isDeleted    Boolean  @default(false)
 
   // Fields for Instructor role
   carModel     String?
@@ -27,7 +28,7 @@ model User {
 
   // Relations
   branchId     String?
-  branch       Branch?  @relation(fields: [branchId], references: [id])
+  branch       Branch?  @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
   groupsAsTeacher Group[] @relation("TeacherGroups")
   studentsAdded   Student[] @relation("StudentCreator")
@@ -52,6 +53,7 @@ model Branch {
   address   String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  isDeleted Boolean  @default(false)
 
   // Relations
   users     User[]
@@ -78,7 +80,7 @@ model Group {
   teacher   User     @relation("TeacherGroups", fields: [teacherId], references: [id])
   
   branchId  String
-  branch    Branch   @relation(fields: [branchId], references: [id])
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
   students  Student[]
   attendances Attendance[]
@@ -96,7 +98,7 @@ model PracticeGroup {
   instructor   User     @relation("InstructorPracticeGroups", fields: [instructorId], references: [id])
   
   branchId  String
-  branch    Branch   @relation(fields: [branchId], references: [id])
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
   students  Student[]
 }
@@ -138,7 +140,7 @@ model Student {
   group     Group    @relation(fields: [groupId], references: [id])
 
   branchId  String
-  branch    Branch   @relation(fields: [branchId], references: [id])
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
   createdBy String
   creator   User     @relation("StudentCreator", fields: [createdBy], references: [id])
@@ -167,7 +169,7 @@ model Payment {
   cashReportId String?
 
   student    Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  branch     Branch      @relation(fields: [branchId], references: [id])
+  branch     Branch      @relation(fields: [branchId], references: [id], onDelete: Cascade)
   adder      User        @relation("PaymentAdder", fields: [addedBy], references: [id])
   cashReport CashReport? @relation(fields: [cashReportId], references: [id])
 
@@ -191,7 +193,7 @@ model CashReport {
   adder       User     @relation(fields: [addedBy], references: [id])
 
   branchId    String
-  branch      Branch   @relation(fields: [branchId], references: [id])
+  branch      Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
   
   payments    Payment[]
 }
@@ -216,7 +218,7 @@ model Expense {
   
   // Relations
   branchId  String
-  branch    Branch   @relation(fields: [branchId], references: [id])
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
   
   addedBy   String
   adder     User     @relation("ExpenseAdder", fields: [addedBy], references: [id])

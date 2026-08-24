@@ -28,6 +28,9 @@ export const PaymentsPage = () => {
   const [selectedGroupId, setSelectedGroupId] = React.useState('');
   const [selectedStudentId, setSelectedStudentId] = React.useState('');
   const [paymentAmount, setPaymentAmount] = React.useState<number | ''>('');
+  
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const itemsPerPage = 10;
 
   useEffect(() => {
     fetchPayments();
@@ -53,8 +56,12 @@ export const PaymentsPage = () => {
 
   // Calculate today's total payments added by this admin that are not yet reported
   const today = new Date().toISOString().split('T')[0];
-  const pendingPayments = payments.filter(p => p.addedBy === user?.id && !p.cashReportId);
+  const pendingPayments = payments.filter(p => p.addedBy === user?.id && !p.cashReportId).slice().reverse();
   const todayTotal = pendingPayments.reduce((sum, p) => sum + Number(p.amount), 0);
+
+  const totalPages = Math.ceil(pendingPayments.length / itemsPerPage);
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const paginatedPayments = pendingPayments.slice(startIndex, startIndex + itemsPerPage);
 
   // Check if already closed today
   const hasClosedToday = reports.some(r => r.date.startsWith(today) && r.addedBy === user?.id) && pendingPayments.length === 0;
@@ -158,14 +165,14 @@ export const PaymentsPage = () => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {pendingPayments.length === 0 ? (
+              {paginatedPayments.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center py-8 text-text-muted">
                     Hozircha yangi to'lovlar yo'q
                   </TableCell>
                 </TableRow>
               ) : (
-                pendingPayments.slice().reverse().map(payment => (
+                paginatedPayments.map(payment => (
                   <TableRow key={payment.id} className="group">
                     <TableCell className="font-medium">{getStudentName(payment.studentId)}</TableCell>
                     <TableCell className="font-bold text-success">
@@ -178,6 +185,48 @@ export const PaymentsPage = () => {
               )}
             </TableBody>
           </Table>
+
+          {/* Pagination Controls */}
+          {totalPages > 1 && (
+            <div className="flex justify-between items-center px-4 py-4 border-t border-border mt-2">
+              <p className="text-sm text-text-muted">
+                Jami {pendingPayments.length} ta to'lovdan {startIndex + 1}-{Math.min(startIndex + itemsPerPage, pendingPayments.length)}
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                >
+                  Oldingi
+                </Button>
+                <div className="flex items-center gap-1">
+                  {Array.from({ length: totalPages }).map((_, i) => (
+                    <button
+                      key={i}
+                      onClick={() => setCurrentPage(i + 1)}
+                      className={`w-8 h-8 rounded-md text-sm font-medium transition-colors ${
+                        currentPage === i + 1 
+                          ? 'bg-accent text-white' 
+                          : 'text-text-secondary hover:bg-bg-hover'
+                      }`}
+                    >
+                      {i + 1}
+                    </button>
+                  ))}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                >
+                  Keyingi
+                </Button>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 

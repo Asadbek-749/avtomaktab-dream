@@ -41,16 +41,18 @@ export const Layout = () => {
         <main className="flex-1 overflow-y-auto p-6 pt-8 md:p-8 md:pt-10 w-full">
           <div className="max-w-[1150px] mx-auto w-full h-full">
               <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={location.pathname}
-                initial={{ opacity: 0, y: 15, filter: 'blur(4px)' }}
-                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                exit={{ opacity: 0, y: -15, filter: 'blur(4px)' }}
-                transition={{ duration: 0.3, ease: 'easeOut' }}
-                className="h-full"
-              >
-                {element}
-              </motion.div>
+              {element && (
+                <motion.div
+                  key={location.pathname}
+                  initial={{ opacity: 0, y: 15, filter: 'blur(4px)' }}
+                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                  exit={{ opacity: 0, y: -15, filter: 'blur(4px)' }}
+                  transition={{ duration: 0.3, ease: 'easeOut' }}
+                  className="h-full"
+                >
+                  {React.cloneElement(element as React.ReactElement, { key: location.pathname })}
+                </motion.div>
+              )}
             </AnimatePresence>
           </div>
         </main>

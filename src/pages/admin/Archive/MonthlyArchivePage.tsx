@@ -14,6 +14,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
 import { IconArrowLeft, IconDownload } from '@tabler/icons-react';
 import { exportToExcel } from '../../../utils/exportExcel';
+import { Pagination } from '../../../components/ui/Pagination';
 
 export const MonthlyArchivePage = () => {
   const { monthId } = useParams<{ monthId: string }>(); // e.g., "2026-08"
@@ -30,6 +31,8 @@ export const MonthlyArchivePage = () => {
   const [activeTab, setActiveTab] = useState<'finance' | 'groups' | 'instructors'>('finance');
   const [selectedGroup, setSelectedGroup] = useState<any>(null);
   const [studentsModalOpen, setStudentsModalOpen] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
 
   useEffect(() => {
     fetchStudents();
@@ -179,6 +182,20 @@ export const MonthlyArchivePage = () => {
 
   if (!monthData) return <div className="p-6">Yuklanmoqda...</div>;
 
+  const financeList = [
+    ...monthData.payments.map(p => ({ ...p, _type: 'income', _date: new Date(p.date) })),
+    ...monthData.expenses.map(e => ({ ...e, _type: 'expense', _date: new Date(e.date) }))
+  ].sort((a, b) => b._date.getTime() - a._date.getTime());
+
+  const getPaginatedData = (data: any[]) => {
+    const startIndex = (currentPage - 1) * itemsPerPage;
+    return data.slice(startIndex, startIndex + itemsPerPage);
+  };
+
+  const paginatedFinance = getPaginatedData(financeList);
+  const paginatedGroups = getPaginatedData(monthData.groups);
+  const paginatedInstructors = getPaginatedData(monthData.instructors);
+
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6 max-w-7xl mx-auto p-6">
       <div className="flex items-center gap-4">
@@ -191,29 +208,29 @@ export const MonthlyArchivePage = () => {
         </div>
       </div>
 
-      <div className="flex justify-between items-center bg-bg-card p-4 rounded-xl border border-border">
-        <div className="flex gap-2 bg-bg-base p-1 rounded-lg">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-bg-card p-4 rounded-xl border border-border">
+        <div className="flex flex-wrap gap-2 bg-bg-base p-1 rounded-lg w-full sm:w-auto">
           <button 
-            onClick={() => setActiveTab('finance')}
-            className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'finance' ? 'bg-accent text-white shadow-sm' : 'text-text-secondary hover:text-text-primary'}`}
+            onClick={() => { setActiveTab('finance'); setCurrentPage(1); }}
+            className={`flex-1 sm:flex-none px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'finance' ? 'bg-accent text-white shadow-sm' : 'text-text-secondary hover:text-text-primary'}`}
           >
             Moliya
           </button>
           <button 
-            onClick={() => setActiveTab('groups')}
-            className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'groups' ? 'bg-accent text-white shadow-sm' : 'text-text-secondary hover:text-text-primary'}`}
+            onClick={() => { setActiveTab('groups'); setCurrentPage(1); }}
+            className={`flex-1 sm:flex-none px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'groups' ? 'bg-accent text-white shadow-sm' : 'text-text-secondary hover:text-text-primary'}`}
           >
             Guruhlar
           </button>
           <button 
-            onClick={() => setActiveTab('instructors')}
-            className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'instructors' ? 'bg-accent text-white shadow-sm' : 'text-text-secondary hover:text-text-primary'}`}
+            onClick={() => { setActiveTab('instructors'); setCurrentPage(1); }}
+            className={`flex-1 sm:flex-none px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'instructors' ? 'bg-accent text-white shadow-sm' : 'text-text-secondary hover:text-text-primary'}`}
           >
             Instruktorlar
           </button>
         </div>
         
-        <Button onClick={handleExport} className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white">
+        <Button onClick={handleExport} className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white w-full sm:w-auto">
           <IconDownload size={18} />
           Excel yuklab olish
         </Button>
@@ -248,13 +265,10 @@ export const MonthlyArchivePage = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {monthData.payments.length === 0 && monthData.expenses.length === 0 ? (
+                  {financeList.length === 0 ? (
                     <TableRow><TableCell colSpan={4} className="text-center text-text-muted py-8">Moliya tarixi topilmadi</TableCell></TableRow>
                   ) : (
-                    [
-                      ...monthData.payments.map(p => ({ ...p, _type: 'income', _date: new Date(p.date) })),
-                      ...monthData.expenses.map(e => ({ ...e, _type: 'expense', _date: new Date(e.date) }))
-                    ].sort((a, b) => b._date.getTime() - a._date.getTime()).map((item: any) => (
+                    paginatedFinance.map((item: any) => (
                       <TableRow key={`${item._type}-${item.id}`}>
                         <TableCell>{item._date.toLocaleDateString('uz-UZ')}</TableCell>
                         <TableCell>
@@ -271,6 +285,15 @@ export const MonthlyArchivePage = () => {
                   )}
                 </TableBody>
               </Table>
+              {financeList.length > itemsPerPage && (
+                <div className="p-4 border-t border-border flex justify-center">
+                  <Pagination 
+                    currentPage={currentPage} 
+                    totalPages={Math.ceil(financeList.length / itemsPerPage)} 
+                    onPageChange={setCurrentPage} 
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -289,7 +312,7 @@ export const MonthlyArchivePage = () => {
                   {monthData.groups.length === 0 ? (
                     <TableRow><TableCell colSpan={4} className="text-center text-text-muted py-8">Bu oyda guruhlar yo'q</TableCell></TableRow>
                   ) : (
-                    monthData.groups.map((g: any) => (
+                    paginatedGroups.map((g: any) => (
                       <TableRow key={g.id} className="hover:bg-bg-hover cursor-pointer" onClick={() => { setSelectedGroup(g); setStudentsModalOpen(true); }}>
                         <TableCell className="font-medium text-text-primary">{g.name}</TableCell>
                         <TableCell>{new Date(g.createdAt).toLocaleDateString('uz-UZ')}</TableCell>
@@ -304,6 +327,15 @@ export const MonthlyArchivePage = () => {
                   )}
                 </TableBody>
               </Table>
+              {monthData.groups.length > itemsPerPage && (
+                <div className="p-4 border-t border-border flex justify-center">
+                  <Pagination 
+                    currentPage={currentPage} 
+                    totalPages={Math.ceil(monthData.groups.length / itemsPerPage)} 
+                    onPageChange={setCurrentPage} 
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -321,7 +353,7 @@ export const MonthlyArchivePage = () => {
                   {monthData.instructors.length === 0 ? (
                     <TableRow><TableCell colSpan={3} className="text-center text-text-muted py-8">Bu oyda instruktorlar yo'q</TableCell></TableRow>
                   ) : (
-                    monthData.instructors.map((u: any) => (
+                    paginatedInstructors.map((u: any) => (
                       <TableRow key={u.id}>
                         <TableCell className="font-medium text-text-primary">{u.name}</TableCell>
                         <TableCell className="capitalize">{u.role}</TableCell>
@@ -331,6 +363,15 @@ export const MonthlyArchivePage = () => {
                   )}
                 </TableBody>
               </Table>
+              {monthData.instructors.length > itemsPerPage && (
+                <div className="p-4 border-t border-border flex justify-center">
+                  <Pagination 
+                    currentPage={currentPage} 
+                    totalPages={Math.ceil(monthData.instructors.length / itemsPerPage)} 
+                    onPageChange={setCurrentPage} 
+                  />
+                </div>
+              )}
             </div>
           )}
         </CardContent>

@@ -132,7 +132,13 @@ export const SuperDashboard = () => {
     return true;
   };
 
+  const isBranchActive = (branchId: string) => {
+    const branch = branches.find(b => b.id === branchId);
+    return branch ? !branch.isDeleted : false;
+  };
+
   const displayStudents = students.filter(s => {
+    if (!isBranchActive(s.branchId)) return false;
     if (s.status === 'completed') return false;
     if (s.groupId) {
       const g = groups.find(grp => grp.id === s.groupId);
@@ -143,18 +149,21 @@ export const SuperDashboard = () => {
   });
 
   const displayGroups = groups.filter(g => {
+    if (!isBranchActive(g.branchId)) return false;
     if (g.status === 'completed') return false;
     if (effectiveBranchId && g.branchId !== effectiveBranchId) return false;
     return true;
   });
 
   const displayPayments = payments.filter(p => {
+    if (!isBranchActive(p.branchId)) return false;
     if (effectiveBranchId && p.branchId !== effectiveBranchId) return false;
     if (!filterByDate(p.date)) return false;
     return true;
   });
 
   const displayExpenses = expenses.filter(e => {
+    if (!isBranchActive(e.branchId)) return false;
     if (effectiveBranchId && e.branchId !== effectiveBranchId) return false;
     if (!filterByDate(e.date)) return false;
     return true;
@@ -570,31 +579,87 @@ export const SuperDashboard = () => {
         </motion.div>
       </div>
 
+      {/* DIAGRAMS (always visible) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="lg:col-span-2 shadow-sm border-border bg-bg-card">
+          <CardContent className="p-6">
+            <h3 className="text-lg font-bold text-text-primary mb-6">Daromad va Xarajat Dinamikasi</h3>
+            <div className="h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={monthlyData} margin={{ top: 10, right: 10, left: 0, bottom: 30 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" opacity={0.5} />
+                  <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: 'var(--text-secondary)' }} dy={10} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: 'var(--text-secondary)' }} tickFormatter={(val) => val >= 1000000 ? `${(val / 1000000).toFixed(1).replace(/\.0$/, '')}M` : val >= 1000 ? `${(val / 1000).toFixed(0)}K` : val} width={55} />
+                  <RechartsTooltip 
+                    cursor={{ fill: 'var(--bg-hover)', opacity: 0.5 }}
+                    contentStyle={{ borderRadius: '12px', border: '1px solid var(--border)', backgroundColor: 'var(--bg-card)', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                    formatter={(value: number) => [`${value.toLocaleString()} UZS`, '']}
+                  />
+                  <Legend wrapperStyle={{ paddingTop: '20px' }} verticalAlign="bottom" />
+                  <Bar dataKey="income" name="Tushum" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                  <Bar dataKey="expense" name="Xarajat" fill="#ef4444" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-sm border-border bg-bg-card">
+          <CardContent className="p-6">
+            <h3 className="text-lg font-bold text-text-primary mb-6">Xarajatlar taqsimoti</h3>
+            <div className="h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={expensesBreakdown}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={60}
+                    outerRadius={80}
+                    paddingAngle={5}
+                    dataKey="value"
+                  >
+                    {expensesBreakdown.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <RechartsTooltip 
+                    contentStyle={{ borderRadius: '12px', border: '1px solid var(--border)', backgroundColor: 'var(--bg-card)' }}
+                    formatter={(value: number) => [`${value.toLocaleString()} UZS`, 'Xarajat']}
+                  />
+                  <Legend layout="horizontal" verticalAlign="bottom" align="center" />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
       {/* TABS */}
-      <div className="flex border-b border-border gap-6 overflow-x-auto whitespace-nowrap pb-2 scrollbar-hide">
+      <div className="flex border-b border-border gap-6 overflow-x-auto whitespace-nowrap pb-2 scrollbar-hide mt-6">
         <button
-          onClick={() => setActiveTab('overview')}
+          onClick={() => { setActiveTab('overview'); setCurrentPage(1); }}
           className={cn("pb-3 text-sm font-semibold transition-colors relative", activeTab === 'overview' ? "text-accent" : "text-text-secondary hover:text-text-primary")}
         >
           Umumiy
           {activeTab === 'overview' && <motion.div layoutId="moliyaTab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent rounded-t-full" />}
         </button>
         <button
-          onClick={() => setActiveTab('income')}
+          onClick={() => { setActiveTab('income'); setCurrentPage(1); }}
           className={cn("pb-3 text-sm font-semibold transition-colors relative", activeTab === 'income' ? "text-accent" : "text-text-secondary hover:text-text-primary")}
         >
           Tushumlar
           {activeTab === 'income' && <motion.div layoutId="moliyaTab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent rounded-t-full" />}
         </button>
         <button
-          onClick={() => setActiveTab('expense')}
+          onClick={() => { setActiveTab('expense'); setCurrentPage(1); }}
           className={cn("pb-3 text-sm font-semibold transition-colors relative", activeTab === 'expense' ? "text-accent" : "text-text-secondary hover:text-text-primary")}
         >
           Xarajatlar
           {activeTab === 'expense' && <motion.div layoutId="moliyaTab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent rounded-t-full" />}
         </button>
         <button
-          onClick={() => setActiveTab('debt')}
+          onClick={() => { setActiveTab('debt'); setCurrentPage(1); }}
           className={cn("pb-3 text-sm font-semibold transition-colors relative", activeTab === 'debt' ? "text-accent" : "text-text-secondary hover:text-text-primary")}
         >
           Qarzdorlik
@@ -605,60 +670,7 @@ export const SuperDashboard = () => {
       {/* TAB CONTENTS */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <Card className="lg:col-span-2 shadow-sm border-border bg-bg-card">
-              <CardContent className="p-6">
-                <h3 className="text-lg font-bold text-text-primary mb-6">Daromad va Xarajat Dinamikasi</h3>
-                <div className="h-[300px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={monthlyData} margin={{ top: 10, right: 10, left: 0, bottom: 30 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" opacity={0.5} />
-                      <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: 'var(--text-secondary)' }} dy={10} />
-                      <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: 'var(--text-secondary)' }} tickFormatter={(val) => val >= 1000000 ? `${(val / 1000000).toFixed(1).replace(/\.0$/, '')}M` : val >= 1000 ? `${(val / 1000).toFixed(0)}K` : val} width={55} />
-                      <RechartsTooltip 
-                        cursor={{ fill: 'var(--bg-hover)', opacity: 0.5 }}
-                        contentStyle={{ borderRadius: '12px', border: '1px solid var(--border)', backgroundColor: 'var(--bg-card)', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                        formatter={(value: number) => [`${value.toLocaleString()} UZS`, '']}
-                      />
-                      <Legend wrapperStyle={{ paddingTop: '20px' }} verticalAlign="bottom" />
-                      <Bar dataKey="income" name="Tushum" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={40} />
-                      <Bar dataKey="expense" name="Xarajat" fill="#ef4444" radius={[4, 4, 0, 0]} maxBarSize={40} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
 
-            <Card className="shadow-sm border-border bg-bg-card">
-              <CardContent className="p-6">
-                <h3 className="text-lg font-bold text-text-primary mb-6">Xarajatlar taqsimoti</h3>
-                <div className="h-[300px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={expensesBreakdown}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={60}
-                        outerRadius={80}
-                        paddingAngle={5}
-                        dataKey="value"
-                      >
-                        {expensesBreakdown.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <RechartsTooltip 
-                        contentStyle={{ borderRadius: '12px', border: '1px solid var(--border)', backgroundColor: 'var(--bg-card)' }}
-                        formatter={(value: number) => [`${value.toLocaleString()} UZS`, 'Xarajat']}
-                      />
-                      <Legend layout="horizontal" verticalAlign="bottom" align="center" />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
           
           <Card className="shadow-sm border-border bg-bg-card overflow-hidden">
             <CardContent className="p-0">
@@ -783,12 +795,17 @@ export const SuperDashboard = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {transactions.filter(t => t.type === activeTab).length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-text-muted">Ma'lumot topilmadi</TableCell>
-                    </TableRow>
-                  ) : (
-                    transactions.filter(t => t.type === activeTab).map((t) => (
+                  {(() => {
+                    const filtered = transactions.filter(t => t.type === activeTab);
+                    const paginated = filtered.slice((currentPage - 1) * 10, currentPage * 10);
+                    
+                    if (filtered.length === 0) return (
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-center py-8 text-text-muted">Ma'lumot topilmadi</TableCell>
+                      </TableRow>
+                    );
+                    
+                    return paginated.map((t) => (
                       <TableRow key={t.id} className="hover:bg-bg-hover/50">
                         <TableCell className="text-sm whitespace-nowrap">
                           {t.date.toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
@@ -810,11 +827,43 @@ export const SuperDashboard = () => {
                           </Button>
                         </TableCell>
                       </TableRow>
-                    ))
-                  )}
+                    ));
+                  })()}
                 </TableBody>
               </Table>
             </div>
+            
+            {/* Pagination for Income/Expense */}
+            {(() => {
+              const filtered = transactions.filter(t => t.type === activeTab);
+              if (filtered.length === 0) return null;
+              return (
+                <div className="flex items-center justify-between p-4 border-t border-border">
+                  <span className="text-sm text-text-muted">Jami: {filtered.length} ta operatsiya</span>
+                  <div className="flex gap-2">
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={() => setCurrentPage(p => Math.max(1, p - 1))} 
+                      disabled={currentPage === 1}
+                    >
+                      Oldingi
+                    </Button>
+                    <span className="text-sm font-medium py-1.5 px-3 bg-bg-hover rounded-lg">
+                      {currentPage} / {Math.ceil(filtered.length / 10)}
+                    </span>
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={() => setCurrentPage(p => Math.min(Math.ceil(filtered.length / 10), p + 1))} 
+                      disabled={currentPage === Math.ceil(filtered.length / 10)}
+                    >
+                      Keyingi
+                    </Button>
+                  </div>
+                </div>
+              );
+            })()}
           </CardContent>
         </Card>
       )}
@@ -835,12 +884,17 @@ export const SuperDashboard = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {groupedDebtors.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-text-muted">Qarzdorlar yo'q</TableCell>
-                    </TableRow>
-                  ) : (
-                    groupedDebtors.map((group) => {
+                  {(() => {
+                    const totalPages = Math.ceil(groupedDebtors.length / 10);
+                    const paginated = groupedDebtors.slice((currentPage - 1) * 10, currentPage * 10);
+
+                    if (groupedDebtors.length === 0) return (
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-center py-8 text-text-muted">Qarzdorlar yo'q</TableCell>
+                      </TableRow>
+                    );
+
+                    return paginated.map((group) => {
                       const isExpanded = expandedGroups.includes(group.id);
                       const groupProgress = group.totalPrice > 0 ? (group.totalPaid / group.totalPrice) * 100 : 0;
                       return (
@@ -881,20 +935,46 @@ export const SuperDashboard = () => {
                                 </TableCell>
                                 <TableCell className="text-rose-500 font-semibold">{s.debt.toLocaleString()} UZS</TableCell>
                                 <TableCell className="text-right">
-                                  <Button size="sm" variant="outline" onClick={() => setIncomeModalOpen(true)} className="border-accent text-accent hover:bg-accent hover:text-white h-8 text-xs">
-                                    To'lov
-                                  </Button>
+                                  {/* Superadminda to'lov qabul qilinmasligi ham mumkin, lekin ochiq qoldiramiz */}
                                 </TableCell>
                               </TableRow>
                             );
                           })}
                         </React.Fragment>
                       );
-                    })
-                  )}
+                    });
+                  })()}
                 </TableBody>
               </Table>
             </div>
+            
+            {/* Pagination for Debt Tab */}
+            {groupedDebtors.length > 0 && (
+              <div className="flex items-center justify-between p-4 border-t border-border">
+                <span className="text-sm text-text-muted">Jami: {groupedDebtors.length} ta guruh</span>
+                <div className="flex gap-2">
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))} 
+                    disabled={currentPage === 1}
+                  >
+                    Oldingi
+                  </Button>
+                  <span className="text-sm font-medium py-1.5 px-3 bg-bg-hover rounded-lg">
+                    {currentPage} / {Math.ceil(groupedDebtors.length / 10) || 1}
+                  </span>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={() => setCurrentPage(p => Math.min(Math.ceil(groupedDebtors.length / 10), p + 1))} 
+                    disabled={currentPage >= Math.ceil(groupedDebtors.length / 10)}
+                  >
+                    Keyingi
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

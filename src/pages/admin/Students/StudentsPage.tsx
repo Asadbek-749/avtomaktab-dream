@@ -49,6 +49,9 @@ export const StudentsPage = () => {
   const user = useAuthStore(state => state.user);
   
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
+  
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<any>(null);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
@@ -240,6 +243,10 @@ export const StudentsPage = () => {
     return matchSearch && matchBranch && matchStatus;
   });
 
+  const totalPages = Math.ceil(filteredStudents.length / itemsPerPage);
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const paginatedStudents = filteredStudents.slice(startIndex, startIndex + itemsPerPage);
+
   const getGroupName = (id: string) => {
     const group = groups.find(g => g.id === id);
     return group ? group.name : 'Noma\'lum';
@@ -301,13 +308,13 @@ export const StudentsPage = () => {
 
       <Card>
         <CardHeader className="pb-4">
-          <div className="flex justify-between items-center">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <CardTitle>Ro'yxat</CardTitle>
-            <div className="relative w-64">
+            <div className="relative w-full sm:w-64">
               <IconSearch size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
               <Input
                 placeholder="Qidiruv..."
-                className="pl-10 h-9"
+                className="pl-10 h-9 w-full"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
@@ -327,14 +334,14 @@ export const StudentsPage = () => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredStudents.length === 0 ? (
+              {paginatedStudents.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center py-8 text-text-muted">
                     Ma'lumot topilmadi
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredStudents.map((student, i) => (
+                paginatedStudents.map((student, i) => (
                   <TableRow key={student.id} transition={{ delay: i * 0.05 }}>
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
@@ -397,6 +404,48 @@ export const StudentsPage = () => {
               )}
             </TableBody>
           </Table>
+
+          {/* Pagination Controls */}
+          {totalPages > 1 && (
+            <div className="flex justify-between items-center px-4 py-4 border-t border-border mt-2">
+              <p className="text-sm text-text-muted">
+                Jami {filteredStudents.length} ta o'quvchidan {startIndex + 1}-{Math.min(startIndex + itemsPerPage, filteredStudents.length)}
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                >
+                  Oldingi
+                </Button>
+                <div className="flex items-center gap-1">
+                  {Array.from({ length: totalPages }).map((_, i) => (
+                    <button
+                      key={i}
+                      onClick={() => setCurrentPage(i + 1)}
+                      className={`w-8 h-8 rounded-md text-sm font-medium transition-colors ${
+                        currentPage === i + 1 
+                          ? 'bg-accent text-white' 
+                          : 'text-text-secondary hover:bg-bg-hover'
+                      }`}
+                    >
+                      {i + 1}
+                    </button>
+                  ))}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                >
+                  Keyingi
+                </Button>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 

@@ -59,7 +59,7 @@ export const BranchesPage = () => {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {branches.map(branch => {
+        {branches.filter(b => !b.isDeleted).map(branch => {
           const branchStudents = students.filter(s => s.branchId === branch.id);
           const branchGroups = groups.filter(g => g.branchId === branch.id);
           const branchDebtors = branchStudents.filter(s => s.coursePrice - s.paidAmount > 0).length;

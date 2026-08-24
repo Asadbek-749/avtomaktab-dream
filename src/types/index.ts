@@ -5,6 +5,7 @@ export interface Branch {
   name: string;
   address: string;
   createdAt: string;
+  isDeleted?: boolean;
 }
 
 export interface User {
@@ -21,6 +22,7 @@ export interface User {
   studentPrice?: number;
   createdAt: string;
   isActive: boolean;
+  isDeleted?: boolean;
 }
 
 export interface ExamResult {

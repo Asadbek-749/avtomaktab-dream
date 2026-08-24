@@ -30,3 +30,9 @@ src_backup/
 *_backup*
 
 start.bat
+# Test files
+*.test.js
+*.test.ts
+*.spec.js
+*.spec.ts
+test.js

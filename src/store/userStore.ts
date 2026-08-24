@@ -8,6 +8,7 @@ interface UserState {
   addUser: (data: Omit<User, 'id' | 'createdAt'>) => Promise<void>;
   updateUser: (id: string, data: Partial<User>) => Promise<void>;
   deleteUser: (id: string) => Promise<void>;
+  hardDeleteUser: (id: string) => Promise<void>;
   toggleUserStatus: (id: string) => Promise<void>;
 }
 
@@ -54,6 +55,21 @@ export const useUserStore = create<UserState>((set, get) => ({
         alert("Xatolik yuz berdi. Xodimni o'chirib bo'lmaydi.");
       }
       console.error("DELETE ERROR:", e);
+    }
+  },
+  hardDeleteUser: async (id) => {
+    try {
+      await api.hardDeleteUser(id);
+      const users = await api.getUsers();
+      set({ users });
+    } catch (e: any) {
+      const msg = e.response?.data?.message;
+      if (msg) {
+        alert(msg);
+      } else {
+        alert("Xatolik yuz berdi. Xodimni butunlay o'chirib bo'lmaydi.");
+      }
+      console.error("HARD DELETE ERROR:", e);
     }
   },
   toggleUserStatus: async (id) => {

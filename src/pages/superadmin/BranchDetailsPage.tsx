@@ -118,7 +118,7 @@ export const BranchDetailsPage = () => {
           </button>
           <button
             onClick={async () => {
-              if(await confirm("Rostdan ham ushbu filialni o'chirmoqchimisiz? Barcha tegishli ma'lumotlar o'chib ketishi mumkin.")) {
+              if(await confirm("Rostdan ham ushbu filialni arxivga o'tkazmoqchimisiz?")) {
                 deleteBranch(branch.id);
                 navigate('/superadmin/branches');
               }
@@ -126,7 +126,7 @@ export const BranchDetailsPage = () => {
             className="flex items-center gap-2 px-4 py-2 bg-danger/10 text-danger hover:bg-danger hover:text-white rounded-lg transition-colors font-medium text-sm"
           >
             <IconTrash size={18} />
-            Filialni o'chirish
+            Arxivga o'tkazish
           </button>
         </div>
       </div>
