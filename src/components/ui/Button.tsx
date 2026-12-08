@@ -22,20 +22,20 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
   disabled,
   ...props
 }, ref) => {
-  const baseStyles = 'inline-flex items-center justify-center font-semibold transition-all duration-300 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed rounded-xl active:scale-95';
+  const baseStyles = 'inline-flex items-center justify-center gap-2 font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 disabled:cursor-not-allowed rounded-[10px] min-h-[44px]';
   
   const variants = {
-    primary: 'bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] hover:opacity-90 text-[#090909] shadow-lg shadow-[var(--accent)]/30 hover:shadow-[var(--accent)]/50 border border-[var(--accent)]/20',
-    secondary: 'bg-bg-hover text-text-primary hover:bg-border border border-transparent shadow-sm',
-    danger: 'bg-gradient-to-r from-danger to-red-400 hover:to-red-300 text-white shadow-lg shadow-red-500/30 hover:shadow-red-500/50',
-    outline: 'border-2 border-border bg-transparent text-text-primary hover:border-accent hover:text-accent hover:bg-accent/5',
+    primary: 'bg-accent hover:bg-accent-hover text-white',
+    secondary: 'bg-bg-card text-text-primary border border-border hover:bg-bg-hover',
+    danger: 'bg-danger hover:opacity-90 text-white',
+    outline: 'border border-border bg-bg-card text-text-primary hover:bg-bg-hover',
     ghost: 'bg-transparent text-text-secondary hover:text-text-primary hover:bg-bg-hover'
   };
 
   const sizes = {
-    sm: 'px-3 py-1.5 text-sm',
-    md: 'px-5 py-2.5 text-sm sm:text-base',
-    lg: 'px-6 py-3 text-base sm:text-lg'
+    sm: 'px-3 py-1.5 text-sm min-h-[36px]',
+    md: 'px-4 py-2.5 text-sm',
+    lg: 'px-6 py-3 text-base min-h-[52px]'
   };
 
   return (

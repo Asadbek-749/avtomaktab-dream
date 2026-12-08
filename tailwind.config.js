@@ -1,4 +1,7 @@
 /** @type {import('tailwindcss').Config} */
+// CSS o'zgaruvchilari bilan ham `bg-success/10` kabi shaffoflik ishlashi uchun
+const c = (v) => `color-mix(in srgb, var(${v}) calc(<alpha-value> * 100%), transparent)`;
+
 export default {
   content: [
     "./index.html",
@@ -9,27 +12,30 @@ export default {
     extend: {
       colors: {
         bg: {
-          base: 'var(--bg-base)',
-          card: 'var(--bg-card)',
-          hover: 'var(--bg-hover)',
+          base: c('--bg-base'),
+          card: c('--bg-card'),
+          hover: c('--bg-hover'),
         },
         text: {
-          primary: 'var(--text-primary)',
-          secondary: 'var(--text-secondary)',
-          muted: 'var(--text-muted)',
+          primary: c('--text-primary'),
+          secondary: c('--text-secondary'),
+          muted: c('--text-muted'),
         },
-        border: 'var(--border)',
+        border: c('--border'),
         accent: {
-          DEFAULT: 'var(--accent)',
-          hover: 'var(--accent-hover)',
-          bg: 'var(--accent-bg)',
+          DEFAULT: c('--accent'),
+          hover: c('--accent-hover'),
+          bg: c('--accent-bg'),
         },
-        success: 'var(--success)',
-        danger: 'var(--danger)',
-        warning: 'var(--warning)',
+        brand: c('--brand'),
+        gold: c('--gold'),
+        success: c('--success'),
+        danger: c('--danger'),
+        warning: c('--warning'),
       },
       fontFamily: {
-        sans: ['Outfit', 'Inter', 'sans-serif'],
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['Manrope', 'Inter', 'sans-serif'],
       },
       animation: {
         'fade-in': 'fadeIn 0.4s ease-out forwards',

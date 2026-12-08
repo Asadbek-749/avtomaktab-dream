@@ -15,7 +15,7 @@ import { useAuthStore } from '../../store/authStore';
 import { 
   IconWallet, IconTrendingUp, IconTrendingDown, IconAlertCircle, 
   IconDownload, IconCalendar, IconPlus, IconCheck, IconSearch,
-  IconUsers, IconShield, IconBooks, IconChevronDown, IconChevronRight, IconTrash
+  IconUsers, IconShield, IconBooks, IconChevronDown, IconChevronRight, IconTrash, IconPhone
 } from '@tabler/icons-react';
 import { exportToExcel } from '../../utils/exportExcel';
 import { cn, Button } from '../../components/ui/Button';
@@ -24,7 +24,32 @@ import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { ExpenseForm } from '../superadmin/ExpenseForm';
 import { DataListModal } from '../superadmin/DataListModal';
 
-const PIE_COLORS = ['#3b82f6', '#8b5cf6', '#ef4444', '#f59e0b', '#10b981', '#6366f1', '#14b8a6', '#f43f5e'];
+const PIE_COLORS = ['#1D4ED8', '#7A5AF8', '#F04438', '#FDB022', '#12B76A', '#14286B', '#0BA5EC', '#EE46BC'];
+
+type KpiTone = 'success' | 'danger' | 'accent' | 'warning';
+const KPI_TONE: Record<KpiTone, string> = {
+  success: 'bg-success/10 text-success',
+  danger: 'bg-danger/10 text-danger',
+  accent: 'bg-accent-bg text-accent',
+  warning: 'bg-warning/10 text-warning',
+};
+const Kpi: React.FC<{ label: string; value: number; tone: KpiTone; icon: React.ElementType; onClick?: () => void; children?: React.ReactNode }> = ({ label, value, tone, icon: Icon, onClick, children }) => {
+  const Tag: any = onClick ? 'button' : 'div';
+  return (
+    <Tag type={onClick ? 'button' : undefined} onClick={onClick} className="text-left bg-bg-card border border-border rounded-2xl p-3.5 md:p-5 flex flex-col min-w-0 hover:border-accent/30 transition-colors">
+      <div className="flex items-center gap-2">
+        <span className={cn('w-8 h-8 md:w-9 md:h-9 rounded-lg flex items-center justify-center flex-shrink-0', KPI_TONE[tone])}>
+          <Icon size={18} />
+        </span>
+        <span className="text-xs md:text-sm font-semibold text-text-secondary truncate">{label}</span>
+      </div>
+      <div className={cn('mt-3 text-lg md:text-[26px] font-extrabold tabular leading-tight break-all', tone === 'accent' ? 'text-text-primary' : KPI_TONE[tone].split(' ')[1])}>
+        {value.toLocaleString()} <span className="text-xs md:text-sm font-semibold text-text-muted">UZS</span>
+      </div>
+      {children}
+    </Tag>
+  );
+};
 
 export const AdminDashboard = () => {
   const { students, fetchStudents } = useStudentStore();
@@ -383,22 +408,51 @@ export const AdminDashboard = () => {
   const branchGroups = displayGroups;
   const filteredStudentsForPayment = selectedGroupId ? branchStudents.filter(s => s.groupId === selectedGroupId && (s.coursePrice - s.paidAmount) > 0) : [];
 
+  const renderTxList = (list: typeof transactions) => (
+    <ul className="divide-y divide-border">
+      {list.length === 0 && <li className="py-10 text-center text-text-muted">Ma'lumot topilmadi</li>}
+      {list.map((t) => (
+        <li key={t.id} className="flex items-center gap-3 px-4 py-3">
+          <span className={cn('w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0', t.type === 'income' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger')}>
+            {t.type === 'income' ? <IconTrendingUp size={20} /> : <IconTrendingDown size={20} />}
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block font-medium truncate">{t.title}</span>
+            <span className="block text-xs text-text-muted truncate">
+              {t.date.toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+              {t.note ? ` · ${t.note}` : ''}
+            </span>
+          </span>
+          <span className={cn('font-bold tabular whitespace-nowrap text-sm', t.type === 'income' ? 'text-success' : 'text-danger')}>
+            {t.type === 'income' ? '+' : '−'}{t.amount.toLocaleString()}
+          </span>
+          <button
+            type="button"
+            onClick={() => handleDeleteTransaction(t.id, t.type as 'income' | 'expense')}
+            className="w-9 h-9 -mr-1 rounded-lg flex items-center justify-center text-text-muted hover:text-danger hover:bg-danger/10"
+            aria-label="O'chirish"
+          >
+            <IconTrash size={18} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-6 mb-8">
+    <div className="space-y-5 md:space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold text-text-primary tracking-tight">Umumiy hisobot</h1>
-          <p className="text-text-muted font-medium mt-1">Filialingizning umumiy va moliyaviy holati nazorati</p>
+          <h1 className="text-xl md:text-[28px] font-extrabold text-text-primary tracking-tight">Umumiy hisobot</h1>
+          <p className="text-sm text-text-secondary mt-1">Filialingizning umumiy va moliyaviy holati</p>
         </div>
-        
-        <div className="flex flex-wrap xl:flex-nowrap items-center gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 bg-bg-card border border-border/60 hover:border-border shadow-sm px-4 py-2 rounded-full transition-colors h-11">
-              <IconCalendar size={18} className="text-text-secondary" />
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5">
+          <div className="flex items-center gap-2 bg-bg-card border border-border px-3 rounded-[10px] h-11">
+            <IconCalendar size={18} className="text-text-secondary" />
               <select
                 value={dateFilter}
                 onChange={(e) => setDateFilter(e.target.value as any)}
-                className="bg-transparent text-sm font-semibold outline-none text-text-primary cursor-pointer pr-2"
+                className="flex-1 bg-transparent text-sm font-semibold outline-none text-text-primary cursor-pointer pr-2"
               >
                 <option value="all" className="bg-bg-card text-text-primary">Barcha vaqt</option>
                 <option value="today" className="bg-bg-card text-text-primary">Bugun</option>
@@ -408,11 +462,9 @@ export const AdminDashboard = () => {
                 <option value="year" className="bg-bg-card text-text-primary">Bu yil</option>
                 <option value="custom" className="bg-bg-card text-text-primary">Boshqa sana...</option>
               </select>
-            </div>
           </div>
-
           {dateFilter === 'custom' && (
-            <div className="flex items-center gap-2 animate-fade-in bg-bg-card border border-border/60 shadow-sm px-4 py-1.5 rounded-full h-11">
+            <div className="flex items-center gap-2 animate-fade-in bg-bg-card border border-border px-3 rounded-[10px] h-11">
               <input 
                 type="date" 
                 value={customStartDate} 
@@ -428,161 +480,61 @@ export const AdminDashboard = () => {
               />
             </div>
           )}
-          
-          <div className="flex items-center gap-2">
-            <Button onClick={() => setAddPaymentModalOpen(true)} className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full px-5 h-11 font-bold shadow-md shadow-emerald-500/20 !bg-none border-transparent">
-              <IconPlus size={18} stroke={2.5} /> To'lov kiritish
+          <div className="grid grid-cols-3 sm:flex gap-2">
+            <Button onClick={() => setAddPaymentModalOpen(true)} className="gap-1.5 px-3 md:px-4 bg-success hover:bg-success/90 text-white">
+              <IconPlus size={18} stroke={2.2} /> To'lov
             </Button>
-            
-            <Button variant="danger" onClick={() => setExpenseModalOpen(true)} className="gap-2 rounded-full px-5 h-11 font-bold shadow-md border-transparent">
-              <IconPlus size={18} stroke={2.5} /> Xarajat
+            <Button variant="danger" onClick={() => setExpenseModalOpen(true)} className="gap-1.5 px-3 md:px-4">
+              <IconPlus size={18} stroke={2.2} /> Xarajat
             </Button>
-
-            <Button
-              onClick={handleExport}
-              variant="outline"
-              className="gap-2 px-5 h-11 bg-bg-card border border-border hover:bg-bg-hover rounded-full transition-colors font-bold text-sm text-text-primary shadow-sm"
-            >
-              <IconDownload size={18} stroke={2.5} /> Eksport
+            <Button variant="outline" onClick={handleExport} className="gap-1.5 px-3 md:px-4">
+              <IconDownload size={18} /> Eksport
             </Button>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pb-4">
-        <div 
-          onClick={() => setActiveListModal('students')}
-          className="flex items-center gap-4 bg-bg-card border border-border/40 shadow-sm hover:shadow-md px-5 py-4 rounded-2xl cursor-pointer transition-all hover:-translate-y-0.5 w-full"
-        >
-          <div className="w-12 h-12 rounded-full bg-indigo-50 dark:bg-indigo-500/10 flex flex-shrink-0 items-center justify-center text-indigo-600 dark:text-indigo-400">
-            <IconUsers size={24} stroke={2} />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+        <Kpi label="Jami tushum" value={totalIncome} tone="success" icon={IconTrendingUp}>
+          <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-2 text-xs text-text-secondary">
+            <span>Naqd: <b className="tabular">{totalIncomeCash.toLocaleString()}</b></span>
+            <span>Karta: <b className="tabular">{totalIncomeCard.toLocaleString()}</b></span>
+            {totalIncomeBank > 0 && <span>Bank: <b className="tabular">{totalIncomeBank.toLocaleString()}</b></span>}
           </div>
-          <div className="overflow-hidden">
-            <p className="text-xs text-text-muted font-bold uppercase tracking-wider truncate">Jami o'quvchilar</p>
-            <p className="text-xl font-black text-text-primary leading-tight mt-1">{displayStudents.length} ta</p>
-          </div>
-        </div>
-        <div 
-          onClick={() => setActiveListModal('groups')}
-          className="flex items-center gap-4 bg-bg-card border border-border/40 shadow-sm hover:shadow-md px-5 py-4 rounded-2xl cursor-pointer transition-all hover:-translate-y-0.5 w-full"
-        >
-          <div className="w-12 h-12 rounded-full bg-sky-50 dark:bg-sky-500/10 flex flex-shrink-0 items-center justify-center text-sky-600 dark:sky-400">
-            <IconBooks size={24} stroke={2} />
-          </div>
-          <div className="overflow-hidden">
-            <p className="text-xs text-text-muted font-bold uppercase tracking-wider truncate">Umumiy guruhlar</p>
-            <p className="text-xl font-black text-text-primary leading-tight mt-1">{displayGroups.length} ta</p>
-          </div>
-        </div>
-        <div 
-          onClick={() => setActiveListModal('employees')}
-          className="flex items-center gap-4 bg-bg-card border border-border/40 shadow-sm hover:shadow-md px-5 py-4 rounded-2xl cursor-pointer transition-all hover:-translate-y-0.5 w-full"
-        >
-          <div className="w-12 h-12 rounded-full bg-violet-50 dark:bg-violet-500/10 flex flex-shrink-0 items-center justify-center text-violet-600 dark:text-violet-400">
-            <IconShield size={24} stroke={2} />
-          </div>
-          <div className="overflow-hidden">
-            <p className="text-xs text-text-muted font-bold uppercase tracking-wider truncate">O'qituvchi va Xodimlar</p>
-            <p className="text-xl font-black text-text-primary leading-tight mt-1">{teachersCount} ta</p>
-          </div>
-        </div>
+        </Kpi>
+        <Kpi label="Jami xarajat" value={totalExpenses} tone="danger" icon={IconTrendingDown} />
+        <Kpi label="Sof foyda" value={netProfit} tone={netProfit >= 0 ? 'accent' : 'danger'} icon={IconWallet} />
+        <Kpi label="Qarzdorlik" value={expectedIncome} tone="warning" icon={IconAlertCircle} onClick={() => { setActiveTab('debt'); setCurrentPage(1); }} />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
-          <Card className="bg-bg-card border border-border/40 shadow-sm hover:shadow-md transition-all rounded-3xl relative overflow-hidden group h-full">
-            <div className="absolute top-0 right-0 p-6 opacity-[0.03] dark:opacity-10 transition-transform duration-500 group-hover:scale-110">
-              <IconTrendingUp size={140} className="text-emerald-500 -mr-10 -mt-10" />
-            </div>
-            <CardContent className="p-6 flex flex-col justify-between h-full relative z-10 min-h-[160px]">
-              <div className="flex items-start justify-between">
-                <h3 className="text-sm font-bold text-text-muted uppercase tracking-wider">Jami tushum</h3>
-              </div>
-              <div className="mt-4">
-                <p className="text-3xl font-black text-text-primary tracking-tight">
-                  {totalIncome.toLocaleString()} <span className="text-sm font-semibold text-text-muted">UZS</span>
-                </p>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-text-secondary">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                    Naqd: {totalIncomeCash.toLocaleString()}
-                  </div>
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-text-secondary">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    Karta: {totalIncomeCard.toLocaleString()}
-                  </div>
-                  {totalIncomeBank > 0 && (
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-text-secondary">
-                      <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
-                      Bank: {totalIncomeBank.toLocaleString()}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
-          <Card className="bg-bg-card border border-border/40 shadow-sm hover:shadow-md transition-all rounded-3xl relative overflow-hidden group h-full">
-            <div className="absolute top-0 right-0 p-6 opacity-[0.03] dark:opacity-10 transition-transform duration-500 group-hover:scale-110">
-              <IconTrendingDown size={140} className="text-rose-500 -mr-10 -mt-10" />
-            </div>
-            <CardContent className="p-6 flex flex-col justify-between h-full relative z-10 min-h-[160px]">
-              <div className="flex items-start justify-between">
-                <h3 className="text-sm font-bold text-text-muted uppercase tracking-wider">Jami xarajat</h3>
-              </div>
-              <div className="mt-4">
-                <p className="text-3xl font-black text-text-primary tracking-tight">
-                  {totalExpenses.toLocaleString()} <span className="text-sm font-semibold text-text-muted">UZS</span>
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
-          <Card className="bg-bg-card border border-border/40 shadow-sm hover:shadow-md transition-all rounded-3xl relative overflow-hidden group h-full">
-            <div className="absolute top-0 right-0 p-6 opacity-[0.03] dark:opacity-10 transition-transform duration-500 group-hover:scale-110">
-              <IconWallet size={140} className="text-indigo-500 -mr-10 -mt-10" />
-            </div>
-            <CardContent className="p-6 flex flex-col justify-between h-full relative z-10 min-h-[160px]">
-              <div className="flex items-start justify-between">
-                <h3 className="text-sm font-bold text-text-muted uppercase tracking-wider">Sof foyda</h3>
-              </div>
-              <div className="mt-4">
-                <p className={cn("text-3xl font-black tracking-tight", netProfit >= 0 ? "text-indigo-600 dark:text-indigo-400" : "text-rose-600 dark:text-rose-400")}>
-                  {netProfit.toLocaleString()} <span className="text-sm font-semibold text-text-muted">UZS</span>
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}>
-          <Card className="bg-bg-card border border-border/40 shadow-sm hover:shadow-md transition-all rounded-3xl relative overflow-hidden group h-full">
-            <div className="absolute top-0 right-0 p-6 opacity-[0.03] dark:opacity-10 transition-transform duration-500 group-hover:scale-110">
-              <IconAlertCircle size={140} className="text-amber-500 -mr-10 -mt-10" />
-            </div>
-            <CardContent className="p-6 flex flex-col justify-between h-full relative z-10 min-h-[160px]">
-              <div className="flex items-start justify-between">
-                <h3 className="text-sm font-bold text-text-muted uppercase tracking-wider">Qarzdorlik</h3>
-              </div>
-              <div className="mt-4">
-                <p className="text-3xl font-black text-amber-600 dark:text-amber-500 tracking-tight">
-                  {expectedIncome.toLocaleString()} <span className="text-sm font-semibold text-text-muted">UZS</span>
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
+      <div className="grid grid-cols-3 gap-2.5 md:gap-4">
+        {[
+          { key: 'students', label: "O'quvchilar", value: displayStudents.length, icon: IconUsers },
+          { key: 'groups', label: 'Guruhlar', value: displayGroups.length, icon: IconBooks },
+          { key: 'employees', label: 'Xodimlar', value: teachersCount, icon: IconShield },
+        ].map(c => (
+          <button
+            key={c.key}
+            type="button"
+            onClick={() => setActiveListModal(c.key as any)}
+            className="flex flex-col md:flex-row md:items-center gap-2 md:gap-3 bg-bg-card border border-border rounded-2xl p-3 md:px-5 md:py-4 text-left hover:border-accent/40 transition-colors"
+          >
+            <span className="w-9 h-9 md:w-11 md:h-11 rounded-xl bg-accent-bg text-accent flex items-center justify-center flex-shrink-0">
+              <c.icon size={20} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-lg md:text-xl font-extrabold tabular leading-tight">{c.value}</span>
+              <span className="block text-xs md:text-sm text-text-secondary truncate">{c.label}</span>
+            </span>
+          </button>
+        ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2 shadow-sm border-border bg-bg-card">
-          <CardContent className="p-6">
-            <h3 className="text-lg font-bold text-text-primary mb-6">Daromad va Xarajat Dinamikasi</h3>
-            <div className="h-[300px] w-full">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6">
+        <Card className="lg:col-span-2 border-border bg-bg-card">
+          <CardContent className="p-4 md:p-6">
+            <h3 className="text-base md:text-lg font-bold text-text-primary mb-4 md:mb-6">Daromad va Xarajat Dinamikasi</h3>
+            <div className="h-[240px] md:h-[300px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthlyData} margin={{ top: 10, right: 10, left: 0, bottom: 30 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" opacity={0.5} />
@@ -594,18 +546,18 @@ export const AdminDashboard = () => {
                     formatter={(value: number) => [`${value.toLocaleString()} UZS`, '']}
                   />
                   <Legend wrapperStyle={{ paddingTop: '20px' }} verticalAlign="bottom" />
-                  <Bar dataKey="income" name="Tushum" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={40} />
-                  <Bar dataKey="expense" name="Xarajat" fill="#ef4444" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                  <Bar dataKey="income" name="Tushum" fill="#12B76A" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                  <Bar dataKey="expense" name="Xarajat" fill="#F04438" radius={[4, 4, 0, 0]} maxBarSize={40} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="shadow-sm border-border bg-bg-card">
-          <CardContent className="p-6">
-            <h3 className="text-lg font-bold text-text-primary mb-6">Xarajatlar taqsimoti</h3>
-            <div className="h-[300px] w-full">
+        <Card className="border-border bg-bg-card">
+          <CardContent className="p-4 md:p-6">
+            <h3 className="text-base md:text-lg font-bold text-text-primary mb-4 md:mb-6">Xarajatlar taqsimoti</h3>
+            <div className="h-[240px] md:h-[300px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
@@ -633,48 +585,34 @@ export const AdminDashboard = () => {
         </Card>
       </div>
 
-      <div className="flex border-b border-border gap-6 overflow-x-auto whitespace-nowrap pb-2 scrollbar-hide mt-6">
-        <button
-          onClick={() => { setActiveTab('overview'); setCurrentPage(1); }}
-          className={cn("pb-3 text-sm font-semibold transition-colors relative", activeTab === 'overview' ? "text-accent" : "text-text-secondary hover:text-text-primary")}
-        >
-          Umumiy
-          {activeTab === 'overview' && <motion.div layoutId="moliyaTab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent rounded-t-full" />}
-        </button>
-        <button
-          onClick={() => { setActiveTab('income'); setCurrentPage(1); }}
-          className={cn("pb-3 text-sm font-semibold transition-colors relative", activeTab === 'income' ? "text-accent" : "text-text-secondary hover:text-text-primary")}
-        >
-          Tushumlar
-          {activeTab === 'income' && <motion.div layoutId="moliyaTab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent rounded-t-full" />}
-        </button>
-        <button
-          onClick={() => { setActiveTab('expense'); setCurrentPage(1); }}
-          className={cn("pb-3 text-sm font-semibold transition-colors relative", activeTab === 'expense' ? "text-accent" : "text-text-secondary hover:text-text-primary")}
-        >
-          Xarajatlar
-          {activeTab === 'expense' && <motion.div layoutId="moliyaTab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent rounded-t-full" />}
-        </button>
-        <button
-          onClick={() => { setActiveTab('debt'); setCurrentPage(1); }}
-          className={cn("pb-3 text-sm font-semibold transition-colors relative", activeTab === 'debt' ? "text-accent" : "text-text-secondary hover:text-text-primary")}
-        >
-          Qarzdorlik
-          {activeTab === 'debt' && <motion.div layoutId="moliyaTab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent rounded-t-full" />}
-        </button>
+      <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0">
+        {([['overview', 'Umumiy'], ['income', 'Tushumlar'], ['expense', 'Xarajatlar'], ['debt', 'Qarzdorlik']] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => { setActiveTab(key); setCurrentPage(1); }}
+            className={cn(
+              'h-10 px-4 rounded-full text-sm font-semibold whitespace-nowrap border transition-colors',
+              activeTab === key ? 'bg-accent text-white border-accent' : 'bg-bg-card text-text-secondary border-border hover:bg-bg-hover'
+            )}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {activeTab === 'overview' && (
         <div className="space-y-6">
           <Card className="shadow-sm border-border bg-bg-card overflow-hidden">
             <CardContent className="p-0">
-              <div className="p-6 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="p-4 md:p-6 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h3 className="text-lg font-bold text-text-primary">Moliyaviy operatsiyalar</h3>
                   <p className="text-sm text-text-muted mt-1">So'nggi barcha tranzaksiyalar tarixi</p>
                 </div>
               </div>
-              <div className="overflow-x-auto">
+              <div className="md:hidden">{renderTxList(transactions.slice((currentPage - 1) * 10, currentPage * 10))}</div>
+              <div className="hidden md:block overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -763,18 +701,19 @@ export const AdminDashboard = () => {
         <Card className="shadow-sm border-border bg-bg-card overflow-hidden">
           <CardContent className="p-0">
             <div className="p-4 border-b border-border flex items-center gap-4 bg-bg-base/30">
-              <div className="relative flex-1 max-w-sm">
-                <IconSearch size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
+              <div className="relative flex-1 md:max-w-sm">
+                <IconSearch size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
                 <input 
                   type="text"
                   placeholder="Qidirish..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-bg-card border border-border rounded-xl pl-10 pr-4 py-2 text-sm focus:outline-none focus:border-accent transition-colors"
+                  className="w-full h-11 bg-bg-card border border-border rounded-[10px] pl-10 pr-4 text-base md:text-sm focus:outline-none focus:border-accent transition-colors"
                 />
               </div>
             </div>
-            <div className="overflow-x-auto">
+            <div className="md:hidden">{renderTxList(transactions.filter(t => t.type === activeTab).slice((currentPage - 1) * 10, currentPage * 10))}</div>
+            <div className="hidden md:block overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -863,7 +802,48 @@ export const AdminDashboard = () => {
       {activeTab === 'debt' && (
         <Card className="shadow-sm border-border bg-bg-card overflow-hidden">
           <CardContent className="p-0">
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-border">
+              {groupedDebtors.length === 0 && <div className="py-10 text-center text-text-muted">Qarzdorlar yo'q</div>}
+              {groupedDebtors.slice((currentPage - 1) * 10, currentPage * 10).map((group) => {
+                const isExpanded = expandedGroups.includes(group.id);
+                const progress = group.totalPrice > 0 ? Math.min(100, (group.totalPaid / group.totalPrice) * 100) : 0;
+                return (
+                  <div key={group.id}>
+                    <button type="button" onClick={() => toggleGroup(group.id)} className="w-full p-4 text-left flex items-center gap-3">
+                      <span className="flex-1 min-w-0">
+                        <span className="flex items-center gap-2 font-semibold">
+                          <span className="truncate">{group.name}</span>
+                          <span className="text-xs font-medium text-text-muted bg-bg-hover px-2 py-0.5 rounded-full flex-shrink-0">{group.students.length} kishi</span>
+                        </span>
+                        <span className="block h-1.5 bg-bg-hover rounded-full overflow-hidden mt-2">
+                          <span className="block h-full bg-success" style={{ width: `${progress}%` }} />
+                        </span>
+                      </span>
+                      <span className="text-right flex-shrink-0">
+                        <span className="block text-danger font-bold tabular">{group.totalDebt.toLocaleString()}</span>
+                        <span className="block text-xs text-text-muted">UZS qarz</span>
+                      </span>
+                      {isExpanded ? <IconChevronDown size={18} className="text-text-muted" /> : <IconChevronRight size={18} className="text-text-muted" />}
+                    </button>
+                    {isExpanded && (
+                      <div className="bg-bg-base px-4 py-2 space-y-2">
+                        {group.students.map((st: any) => (
+                          <div key={st.id} className="bg-bg-card border border-border rounded-xl p-3 flex items-center gap-3">
+                            <span className="flex-1 min-w-0">
+                              <span className="block font-medium truncate">{st.firstName} {st.lastName}</span>
+                              <span className="block text-sm text-danger font-semibold tabular">{st.debt.toLocaleString()} UZS</span>
+                            </span>
+                            <a href={`tel:${st.phone}`} className="w-11 h-11 rounded-[10px] border border-border flex items-center justify-center text-text-secondary" aria-label="Qo'ng'iroq qilish"><IconPhone size={20} /></a>
+                            <Button size="sm" className="min-h-[44px]" onClick={() => { setSelectedGroupId(st.groupId || ''); setSelectedStudentId(st.id); setAddPaymentModalOpen(true); }}>To'lov</Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>

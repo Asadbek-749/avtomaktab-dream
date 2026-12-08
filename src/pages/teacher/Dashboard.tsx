@@ -4,17 +4,30 @@ import { IconBook, IconCalendarEvent, IconUsers } from '@tabler/icons-react';
 import { StatCard } from '../../components/ui/StatCard';
 import { useGroupStore } from '../../store/groupStore';
 import { useAuthStore } from '../../store/authStore';
+import { useStudentStore } from '../../store/studentStore';
+
+// Date.getDay() tartibida: 0 = yakshanba
+const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 
 export const TeacherDashboard = () => {
   const user = useAuthStore(state => state.user);
   const { groups, fetchGroups } = useGroupStore();
+  const { students, fetchStudents } = useStudentStore();
 
   useEffect(() => {
     fetchGroups();
-  }, [fetchGroups]);
+    fetchStudents();
+  }, [fetchGroups, fetchStudents]);
 
   const myGroups = groups.filter(g => g.teacherId === user?.id);
-  const totalStudents = myGroups.reduce((acc, g) => acc + (g.studentIds || []).length, 0);
+  const myGroupIds = new Set(myGroups.map(g => g.id));
+  const totalStudents = students.filter(s => s.groupId && myGroupIds.has(s.groupId)).length;
+
+  const todayKey = DAY_KEYS[new Date().getDay()];
+  const todayLessons = myGroups.reduce(
+    (acc, g) => acc + g.schedule.filter(slot => slot.day === todayKey).length,
+    0
+  );
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
@@ -36,7 +49,7 @@ export const TeacherDashboard = () => {
         />
         <StatCard
           title="Bugungi darslar"
-          value={1}
+          value={todayLessons}
           icon={IconCalendarEvent}
         />
       </div>

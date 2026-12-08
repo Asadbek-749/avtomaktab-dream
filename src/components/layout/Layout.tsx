@@ -1,14 +1,13 @@
 import React from 'react';
-import { Outlet, Navigate, useLocation, useOutlet } from 'react-router-dom';
+import { Navigate, useLocation, useOutlet } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '../../store/authStore';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { MobileTabBar } from './MobileTabBar';
 
 export const Layout = () => {
-  const isAuthenticated = useAuthStore(state => state.isAuthenticated);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
-  const [isCollapsed, setIsCollapsed] = React.useState(false);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const location = useLocation();
   const element = useOutlet();
 
@@ -16,39 +15,21 @@ export const Layout = () => {
     return <Navigate to="/login" replace />;
   }
 
-  const handleMenuClick = () => {
-    if (window.innerWidth < 768) {
-      setIsMobileMenuOpen(true);
-    } else {
-      setIsCollapsed(!isCollapsed);
-    }
-  };
-
   return (
-    <div className="flex h-screen bg-bg-base overflow-hidden relative selection:bg-accent/30 selection:text-accent">
-      <Sidebar isMobileOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} isCollapsed={isCollapsed} />
-      
-      {/* Mobile overlay */}
-      {isMobileMenuOpen && (
-        <div 
-          className="fixed inset-0 bg-slate-900/20 dark:bg-black/40 backdrop-blur-md z-40 md:hidden animate-fade-in"
-          onClick={() => setIsMobileMenuOpen(false)}
-        />
-      )}
-
-      <div className="flex flex-col flex-1 overflow-hidden w-full relative z-0">
-        <Header onMenuClick={handleMenuClick} />
-        <main className="flex-1 overflow-y-auto p-6 pt-8 md:p-8 md:pt-10 w-full">
-          <div className="max-w-[1150px] mx-auto w-full h-full">
-              <AnimatePresence mode="wait" initial={false}>
+    <div className="flex h-[100dvh] bg-bg-base overflow-hidden">
+      <Sidebar />
+      <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
+        <Header />
+        <main className="flex-1 overflow-y-auto overflow-x-hidden px-4 pt-4 pb-28 md:px-8 md:pt-8 md:pb-10">
+          <div className="max-w-[1280px] mx-auto w-full">
+            <AnimatePresence mode="wait" initial={false}>
               {element && (
                 <motion.div
                   key={location.pathname}
-                  initial={{ opacity: 0, y: 15, filter: 'blur(4px)' }}
-                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                  exit={{ opacity: 0, y: -15, filter: 'blur(4px)' }}
-                  transition={{ duration: 0.3, ease: 'easeOut' }}
-                  className="h-full"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
                 >
                   {React.cloneElement(element as React.ReactElement, { key: location.pathname })}
                 </motion.div>
@@ -57,6 +38,7 @@ export const Layout = () => {
           </div>
         </main>
       </div>
+      <MobileTabBar />
     </div>
   );
 };

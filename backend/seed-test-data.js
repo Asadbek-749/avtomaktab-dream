@@ -76,7 +76,7 @@ async function seed() {
           name: `Guruh ${i} (${b.name})`,
           teacherId: teachers[i % 2].id,
           branchId: b.id,
-          schedule: JSON.stringify([{ day: 'mon', startTime: '09:00', type: 'theory' }])
+          schedule: [{ day: 'mon', startTime: '09:00', type: 'theory' }]
         }
       });
 

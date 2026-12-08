@@ -28,6 +28,9 @@ router.post('/login', async (req, res) => {
         role: user.role,
         branchId: user.branchId,
         phone: user.phone,
+        carModel: user.carModel,
+        carNumber: user.carNumber,
+        transmission: user.transmission,
         token: generateToken(user.id, user.role, user.branchId)
       });
     } else {

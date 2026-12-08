@@ -16,11 +16,21 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/Card';
 import { exportToExcel } from '../../../utils/exportExcel';
 import { Modal } from '../../../components/ui/Modal';
-import { IconMessageCircle, IconCheck, IconCar } from '@tabler/icons-react';
+import { IconMessageCircle, IconCheck, IconCar, IconPhone } from '@tabler/icons-react';
 import { useForm as useRHForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useAuthStore } from '../../../store/authStore';
+import { ConfirmModal } from '../../../components/ui/ConfirmModal';
+import { cn } from '../../../components/ui/Button';
+
+type StatusFilter = 'all' | 'debt' | 'active' | 'stopped';
+const FILTERS: { key: StatusFilter; label: string }[] = [
+  { key: 'all', label: 'Hammasi' },
+  { key: 'debt', label: 'Qarzdorlar' },
+  { key: 'active', label: 'Faol' },
+  { key: 'stopped', label: "To'xtatilgan" },
+];
 
 const studentSchema = z.object({
   firstName: z.string().min(2, "Ism kiritilishi shart"),
@@ -42,13 +52,16 @@ const studentSchema = z.object({
 type StudentForm = z.infer<typeof studentSchema>;
 
 export const StudentsPage = () => {
-  const { students, fetchStudents, addStudent, updateStudent } = useStudentStore();
+  const { students, fetchStudents, addStudent, updateStudent, deleteStudent } = useStudentStore();
   const { groups, fetchGroups } = useGroupStore();
   const { branches, fetchBranches, activeBranchId } = useBranchStore();
   const { addPayment } = usePaymentStore();
   const user = useAuthStore(state => state.user);
   
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [deleteTarget, setDeleteTarget] = useState<any>(null);
+  const [mobileCount, setMobileCount] = useState(20);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
   
@@ -236,10 +249,17 @@ export const StudentsPage = () => {
   const displayBranchId = user?.role === 'superadmin' ? activeBranchId : user?.branchId;
 
   const filteredStudents = students.filter(student => {
-    const matchSearch = student.firstName.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                        student.lastName.toLowerCase().includes(searchTerm.toLowerCase());
+    const q = searchTerm.trim().toLowerCase();
+    const matchSearch = !q ||
+      `${student.firstName} ${student.lastName}`.toLowerCase().includes(q) ||
+      (student.phone || '').replace(/\s/g, '').includes(q.replace(/\s/g, ''));
     const matchBranch = displayBranchId ? student.branchId === displayBranchId : true;
-    const matchStatus = student.status !== 'completed';
+    const debt = student.coursePrice - student.paidAmount;
+    const matchStatus = student.status !== 'completed' && (
+      statusFilter === 'all' ||
+      (statusFilter === 'debt' && debt > 0) ||
+      student.status === statusFilter
+    );
     return matchSearch && matchBranch && matchStatus;
   });
 
@@ -289,39 +309,110 @@ export const StudentsPage = () => {
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-text-primary">O'quvchilar</h2>
-          <p className="text-text-muted">Barcha o'quvchilarni boshqarish</p>
+      <div className="flex justify-between items-center gap-4">
+        <div className="min-w-0">
+          <h2 className="text-xl md:text-2xl font-bold text-text-primary">O'quvchilar</h2>
+          <p className="text-sm text-text-secondary">{filteredStudents.length} ta o'quvchi</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" className="gap-2" onClick={handleExport}>
+          <Button variant="outline" className="gap-2 px-3 md:px-4" onClick={handleExport} aria-label="Excelga eksport">
             <IconDownload size={18} />
-            Eksport (Excel)
+            <span className="hidden md:inline">Eksport</span>
           </Button>
-          <Button className="gap-2" onClick={handleOpenAddModal}>
+          <Button className="gap-2 hidden md:inline-flex" onClick={handleOpenAddModal}>
             <IconPlus size={18} />
             O'quvchi qo'shish
           </Button>
         </div>
       </div>
 
-      <Card>
-        <CardHeader className="pb-4">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-            <CardTitle>Ro'yxat</CardTitle>
-            <div className="relative w-full sm:w-64">
-              <IconSearch size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
-              <Input
-                placeholder="Qidiruv..."
-                className="pl-10 h-9 w-full"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
+      <div className="flex flex-col md:flex-row md:items-center gap-3">
+        <div className="relative w-full md:w-80">
+          <IconSearch size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none z-10" />
+          <Input
+            placeholder="Ism yoki telefon bo'yicha qidirish"
+            className="pl-10 h-11 w-full"
+            value={searchTerm}
+            onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+          />
+        </div>
+        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0">
+          {FILTERS.map(f => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => { setStatusFilter(f.key); setCurrentPage(1); }}
+              className={cn(
+                'h-9 px-4 rounded-full text-sm font-semibold whitespace-nowrap border transition-colors',
+                statusFilter === f.key ? 'bg-accent text-white border-accent' : 'bg-bg-card text-text-secondary border-border hover:bg-bg-hover'
+              )}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Telefon: kartochkalar */}
+      <div className="md:hidden flex flex-col gap-2.5">
+        {filteredStudents.length === 0 && (
+          <div className="bg-bg-card border border-border rounded-2xl py-10 text-center text-text-muted">Ma'lumot topilmadi</div>
+        )}
+        {filteredStudents.slice(0, mobileCount).map(student => {
+          const debt = student.coursePrice - student.paidAmount;
+          return (
+            <div key={student.id} className="bg-bg-card border border-border rounded-2xl p-4">
+              <button type="button" onClick={() => navigate(`/admin/students/${student.id}`)} className="w-full flex items-center gap-3 text-left">
+                <span className="w-11 h-11 rounded-full bg-accent-bg text-accent font-bold text-sm flex items-center justify-center flex-shrink-0">
+                  {(student.firstName?.[0] || '') + (student.lastName?.[0] || '')}
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block font-semibold truncate">{student.firstName} {student.lastName}</span>
+                  <span className="block text-sm text-text-secondary truncate">{getGroupName(student.groupId)}</span>
+                </span>
+                {getStatusBadge(student.status)}
+              </button>
+              <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border">
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs text-text-muted">Qarz</div>
+                  <div className={cn('font-bold tabular', debt > 0 ? 'text-danger' : 'text-success')}>
+                    {debt > 0 ? `${debt.toLocaleString()} so'm` : "To'langan"}
+                  </div>
+                </div>
+                <a href={`tel:${student.phone}`} className="w-11 h-11 rounded-[10px] border border-border flex items-center justify-center text-text-secondary" aria-label="Qo'ng'iroq qilish">
+                  <IconPhone size={20} />
+                </a>
+                {debt > 0 && (
+                  <Button
+                    size="sm"
+                    className="min-h-[44px] bg-success hover:bg-success/90 text-white gap-1.5"
+                    onClick={() => { setSelectedStudentForPayment(student); setPaymentModalOpen(true); }}
+                  >
+                    <IconCash size={18} /> To'lov
+                  </Button>
+                )}
+              </div>
             </div>
-          </div>
-        </CardHeader>
-        <CardContent>
+          );
+        })}
+        {filteredStudents.length > mobileCount && (
+          <Button variant="outline" onClick={() => setMobileCount(c => c + 20)}>
+            Yana ko'rsatish ({filteredStudents.length - mobileCount})
+          </Button>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={handleOpenAddModal}
+        className="md:hidden fixed right-4 bottom-[88px] z-30 w-14 h-14 rounded-2xl bg-accent text-white shadow-lg shadow-accent/30 flex items-center justify-center"
+        aria-label="O'quvchi qo'shish"
+      >
+        <IconPlus size={26} />
+      </button>
+
+      <Card className="hidden md:block">
+        <CardContent className="pt-2">
           <Table>
             <TableHeader>
               <TableRow>
@@ -394,6 +485,8 @@ export const StudentsPage = () => {
                           variant="outline" 
                           size="sm" 
                           className="w-8 h-8 p-0 border-danger/20 text-danger hover:bg-danger hover:text-white"
+                          title="O'chirish"
+                          onClick={() => setDeleteTarget(student)}
                         >
                           <IconTrash size={16} />
                         </Button>
@@ -647,6 +740,15 @@ export const StudentsPage = () => {
           </div>
         </form>
       </Modal>
+      <ConfirmModal
+        isOpen={!!deleteTarget}
+        message={deleteTarget ? `${deleteTarget.firstName} ${deleteTarget.lastName} o'chirilsinmi? Bu amalni qaytarib bo'lmaydi.` : ''}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (deleteTarget) await deleteStudent(deleteTarget.id);
+          setDeleteTarget(null);
+        }}
+      />
     </motion.div>
   );
 };

@@ -21,6 +21,22 @@ apiInstance.interceptors.request.use((config) => {
   return config;
 });
 
+const SCHEDULE_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+// Guruh jadvali har doim to'g'ri massiv bo'lishini kafolatlaydi: matn ko'rinishida
+// saqlangan JSON ochiladi, noto'g'ri kun yoki buzuq yozuvlar tashlab yuboriladi.
+// Aks holda bitta buzuq guruh Guruhlar/Jadval sahifalarini butunlay yiqitadi.
+const normalizeSchedule = (raw: unknown): Group['schedule'] => {
+  let value = raw;
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); } catch { return []; }
+  }
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (slot: any) => slot && typeof slot === 'object' && SCHEDULE_DAYS.includes(slot.day)
+  );
+};
+
 class ApiService {
   // --- Branches ---
   async getBranches(): Promise<Branch[]> {
@@ -91,7 +107,7 @@ class ApiService {
   // --- Groups ---
   async getGroups(): Promise<Group[]> {
     const res = await apiInstance.get('/groups');
-    return res.data.map((g: any) => ({ ...g, id: g._id || g.id }));
+    return res.data.map((g: any) => ({ ...g, id: g._id || g.id, schedule: normalizeSchedule(g.schedule) }));
   }
   async addGroup(data: Omit<Group, 'id' | 'createdAt'>, userId: string): Promise<Group> {
     const res = await apiInstance.post('/groups', data);

@@ -5,6 +5,8 @@ import { Layout } from '../components/layout/Layout';
 import { LoginPage } from '../pages/Login/LoginPage';
 import { AdminDashboard } from '../pages/admin/Dashboard';
 import { GroupsPage } from '../pages/admin/Groups/GroupsPage';
+import { StudentsPage } from '../pages/admin/Students/StudentsPage';
+import { StudentDetailsPage } from '../pages/admin/Students/StudentDetailsPage';
 import { GroupDetailsPage } from '../pages/admin/Groups/GroupDetailsPage';
 import { PaymentsPage } from '../pages/admin/Payments/PaymentsPage';
 import { SchedulePage } from '../pages/admin/Schedule/SchedulePage';
@@ -88,6 +90,8 @@ export const AppRouter = () => {
         {/* Admin Routes */}
         <Route path="admin">
           <Route path="dashboard" element={<RoleRoute allowedRoles={['admin']}><AdminDashboard /></RoleRoute>} />
+          <Route path="students" element={<RoleRoute allowedRoles={['admin']}><StudentsPage /></RoleRoute>} />
+          <Route path="students/:id" element={<RoleRoute allowedRoles={['admin']}><StudentDetailsPage /></RoleRoute>} />
           <Route path="groups" element={<RoleRoute allowedRoles={['admin']}><GroupsPage /></RoleRoute>} />
           <Route path="groups/:id" element={<RoleRoute allowedRoles={['admin']}><GroupDetailsPage /></RoleRoute>} />
           <Route path="finance" element={<Navigate to="/admin/dashboard" replace />} />
