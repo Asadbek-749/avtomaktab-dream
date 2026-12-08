@@ -91,3 +91,62 @@
     @apply text-accent;
   }
 }
+
+/* ===================== Animatsiyalar =====================
+   .stagger    — ichidagi elementlar navbat bilan pastdan paydo bo'ladi
+   .rise       — bitta element paydo bo'lishi
+   .press      — bosilganda yengil siqilish (telefon uchun sezilarli javob)
+   .lift       — kompyuterda sichqoncha ustida yengil ko'tarilish
+   Tizimda "harakatni kamaytirish" yoqilgan bo'lsa, hammasi o'chadi. */
+@keyframes ad-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes ad-pop {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes ad-sheet-up {
+  from { transform: translateY(100%); }
+  to   { transform: none; }
+}
+@keyframes ad-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@layer utilities {
+  .rise { animation: ad-rise 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .pop  { animation: ad-pop 0.32s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .fade { animation: ad-fade 0.25s ease-out backwards; }
+  .sheet-up { animation: ad-sheet-up 0.38s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+
+  .stagger > * { animation: ad-rise 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .stagger > *:nth-child(1)  { animation-delay: 0ms; }
+  .stagger > *:nth-child(2)  { animation-delay: 40ms; }
+  .stagger > *:nth-child(3)  { animation-delay: 80ms; }
+  .stagger > *:nth-child(4)  { animation-delay: 120ms; }
+  .stagger > *:nth-child(5)  { animation-delay: 160ms; }
+  .stagger > *:nth-child(6)  { animation-delay: 200ms; }
+  .stagger > *:nth-child(7)  { animation-delay: 240ms; }
+  .stagger > *:nth-child(8)  { animation-delay: 280ms; }
+  .stagger > *:nth-child(9)  { animation-delay: 310ms; }
+  .stagger > *:nth-child(10) { animation-delay: 340ms; }
+  .stagger > *:nth-child(n+11) { animation-delay: 360ms; }
+
+  .press { transition: transform 0.12s ease, background-color 0.15s, border-color 0.15s, color 0.15s; }
+  .press:active { transform: scale(0.97); }
+
+  @media (hover: hover) {
+    .lift { transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.15s; }
+    .lift:hover { transform: translateY(-2px); box-shadow: 0 8px 24px -12px rgba(16, 24, 40, 0.18); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

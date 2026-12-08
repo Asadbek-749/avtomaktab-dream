@@ -354,14 +354,14 @@ export const StudentsPage = () => {
       </div>
 
       {/* Telefon: kartochkalar */}
-      <div className="md:hidden flex flex-col gap-2.5">
+      <div className="stagger md:hidden flex flex-col gap-2.5">
         {filteredStudents.length === 0 && (
           <div className="bg-bg-card border border-border rounded-2xl py-10 text-center text-text-muted">Ma'lumot topilmadi</div>
         )}
         {filteredStudents.slice(0, mobileCount).map(student => {
           const debt = student.coursePrice - student.paidAmount;
           return (
-            <div key={student.id} className="bg-bg-card border border-border rounded-2xl p-4">
+            <div key={student.id} className="press bg-bg-card border border-border rounded-2xl p-4">
               <button type="button" onClick={() => navigate(`/admin/students/${student.id}`)} className="w-full flex items-center gap-3 text-left">
                 <span className="w-11 h-11 rounded-full bg-accent-bg text-accent font-bold text-sm flex items-center justify-center flex-shrink-0">
                   {(student.firstName?.[0] || '') + (student.lastName?.[0] || '')}

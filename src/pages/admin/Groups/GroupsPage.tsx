@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { IconPlus, IconSearch, IconCheck, IconDownload, IconArrowBackUp, IconEdit, IconUsers, IconCar, IconClock, IconCalendarEvent, IconChevronRight, IconUser, IconBooks, IconActivity } from '@tabler/icons-react';
+import { IconPlus, IconSearch, IconCheck, IconDownload, IconArrowBackUp, IconEdit, IconUsers, IconCar, IconClock, IconCalendarEvent, IconChevronRight, IconUser, IconBooks, IconUsersGroup } from '@tabler/icons-react';
 import { motion } from 'framer-motion';
 import { useGroupStore } from '../../../store/groupStore';
 import { useStudentStore } from '../../../store/studentStore';
@@ -26,6 +26,8 @@ const groupSchema = z.object({
   startTime: z.string().min(4, "Boshlanish vaqtini kiriting"),
   type: z.enum(['theory', 'practice'])
 });
+
+const IconUsersGroupIcon = () => <IconUsersGroup size={22} />;
 
 const WEEK_DAYS = [
   { id: 'mon', label: 'Dushanba' },
@@ -184,171 +186,119 @@ export const GroupsPage = () => {
     navigate(`/admin/groups/${group.id}`);
   };
 
+  const DAY_SHORT: Record<string, string> = { mon: 'Du', tue: 'Se', wed: 'Cho', thu: 'Pa', fri: 'Ju', sat: 'Sha', sun: 'Ya' };
+
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-text-primary">Guruhlar</h2>
-          <p className="text-text-muted">Maktab guruhlari</p>
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5 md:space-y-6">
+      <div className="flex justify-between items-center gap-4">
+        <div className="min-w-0">
+          <h2 className="text-xl md:text-2xl font-bold text-text-primary">Guruhlar</h2>
+          <p className="text-sm text-text-secondary">{filteredGroups.length} ta faol guruh</p>
         </div>
-        <Button className="gap-2" onClick={handleOpenAddModal}>
+        <Button className="gap-2 hidden md:inline-flex" onClick={handleOpenAddModal}>
           <IconPlus size={18} />
           Guruh yaratish
         </Button>
       </div>
 
-      <div className="flex flex-col sm:flex-row justify-end gap-4 border-b border-border pb-4">
-        {/* active and completed tabs removed */}
-        
-        <div className="flex items-center w-full max-w-sm relative">
-          <IconSearch size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
-          <Input
-            placeholder="Qidiruv..."
-            className="pl-10"
-            value={searchTerm}
-            onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-          />
-        </div>
+      <div className="relative w-full md:w-80">
+        <IconSearch size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none z-10" />
+        <Input
+          placeholder="Guruh nomi bo'yicha qidirish"
+          className="pl-10 h-11"
+          value={searchTerm}
+          onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+        />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="stagger grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-5">
         {paginatedGroups.length === 0 ? (
-          <div className="col-span-full py-12 text-center text-text-muted">
+          <div className="col-span-full py-12 text-center text-text-muted bg-bg-card border border-border rounded-2xl">
             Guruhlar topilmadi
           </div>
         ) : (
-          paginatedGroups.map((group, i) => (
-            <motion.div 
-              key={group.id}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.1 }}
-            >
-              <Card className="hover:-translate-y-2 transition-all duration-500 shadow-xl hover:shadow-2xl border-0 overflow-hidden group/card relative rounded-[20px] bg-bg-base dark:bg-bg-card flex flex-col">
-                <div 
-                  className="px-5 py-5 cursor-pointer relative bg-gradient-to-r from-slate-900 to-indigo-950 overflow-hidden"
-                  onClick={() => handleViewGroupStudents(group)}
-                >
-                  <div className="absolute top-0 right-0 w-48 h-48 bg-indigo-500/20 rounded-full blur-[60px] group-hover/card:bg-indigo-400/30 transition-all duration-700 pointer-events-none"></div>
-
-                  <div className="flex justify-between items-start relative z-10">
-                    <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-400/30 flex items-center justify-center text-indigo-300 shadow-[0_0_15px_rgba(99,102,241,0.2)]">
-                        <IconCar size={26} stroke={1.5} />
-                      </div>
-                      <div>
-                        <h3 className="text-xl font-extrabold text-white tracking-tight">
-                          {group.name}
-                        </h3>
-                        <p className="text-xs text-slate-300 mt-0.5 flex items-center gap-1 font-medium">
-                          <IconCalendarEvent size={14} className="text-slate-400" />
-                          {new Date(group.createdAt).toLocaleDateString('uz-UZ')}
-                          {group.status === 'completed' && group.completedAt && (
-                             <span className="text-emerald-400 ml-1">
-                               (Tugatildi: {new Date(group.completedAt).toLocaleDateString('uz-UZ')})
-                             </span>
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                    
-                    <div 
-                      className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white backdrop-blur-md transition-colors"
-                      title="O'quvchilar ro'yxatini yuklash"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleExportGroup(group);
-                      }}
-                    >
-                      <IconDownload size={20} />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-4 pb-2 flex-1 bg-white dark:bg-[#0B0F19] relative z-20 -mt-3 rounded-t-[20px]">
-                  {group.teacherId && (
-                    <div className="flex items-center gap-2 mb-4 px-1">
-                      <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-white/5 flex items-center justify-center text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-white/10">
-                        <IconUser size={14} />
-                      </div>
-                      <span className="text-sm font-semibold text-text-primary">
-                        {users.find(u => u.id === group.teacherId)?.name || 'Noma\'lum o\'qituvchi'}
+          paginatedGroups.map((group) => {
+            const groupStudents = students.filter(s => s.groupId === group.id && s.status !== 'completed');
+            const debt = groupStudents.reduce((sum, s) => sum + Math.max(0, s.coursePrice - s.paidAmount), 0);
+            const teacherName = users.find(u => u.id === group.teacherId)?.name;
+            return (
+              <div key={group.id} className="lift bg-bg-card border border-border rounded-2xl flex flex-col hover:border-accent/40">
+                <button type="button" onClick={() => handleViewGroupStudents(group)} className="p-4 md:p-5 text-left flex-1">
+                  <div className="flex items-start gap-3">
+                    <span className="w-11 h-11 rounded-xl bg-accent-bg text-accent flex items-center justify-center flex-shrink-0">
+                      <IconUsersGroupIcon />
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-display text-[17px] font-extrabold truncate">{group.name}</span>
+                      <span className="flex items-center gap-1.5 text-sm text-text-secondary truncate">
+                        <IconUser size={14} className="flex-shrink-0" /> {teacherName || "O'qituvchi biriktirilmagan"}
                       </span>
+                    </span>
+                    <IconChevronRight size={20} className="text-text-muted mt-1 flex-shrink-0" />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 mt-4">
+                    <div className="bg-bg-base rounded-xl px-3 py-2">
+                      <div className="text-xs text-text-muted">O'quvchilar</div>
+                      <div className="font-bold tabular">{groupStudents.length} ta</div>
+                    </div>
+                    <div className="bg-bg-base rounded-xl px-3 py-2">
+                      <div className="text-xs text-text-muted">Qarz</div>
+                      <div className={debt > 0 ? 'font-bold tabular text-danger' : 'font-bold text-success'}>
+                        {debt > 0 ? debt.toLocaleString() : "Yo'q"}
+                      </div>
+                    </div>
+                  </div>
+
+                  {group.schedule.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-3">
+                      {group.schedule.map((slot: any, idx: number) => (
+                        <span
+                          key={idx}
+                          className={slot.type === 'practice'
+                            ? 'inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-xs font-semibold bg-[#F4F3FF] text-[#5925DC] dark:bg-[#5925DC]/20 dark:text-[#BDB4FE]'
+                            : 'inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-xs font-semibold bg-accent-bg text-accent'}
+                          title={slot.type === 'practice' ? 'Amaliyot' : 'Nazariya'}
+                        >
+                          {slot.type === 'practice' ? <IconCar size={13} /> : <IconBooks size={13} />}
+                          {DAY_SHORT[slot.day] || slot.day} {slot.startTime}
+                        </span>
+                      ))}
                     </div>
                   )}
+                </button>
 
-                  <div className="space-y-2 mt-2">
-                    {group.schedule.map((slot: any, idx: number) => {
-                      const daysMap: Record<string, string> = {
-                        'mon': 'Dushanba', 'tue': 'Seshanba', 'wed': 'Chorshanba',
-                        'thu': 'Payshanba', 'fri': 'Juma', 'sat': 'Shanba', 'sun': 'Yakshanba'
-                      };
-                      
-                      const style = slot.type === 'theory' 
-                        ? { leftBorder: 'border-indigo-500', iconBg: 'bg-indigo-100 dark:bg-indigo-500/20', iconText: 'text-indigo-600 dark:text-indigo-400', timeBg: 'bg-indigo-50 dark:bg-indigo-500/10', timeText: 'text-indigo-700 dark:text-indigo-300' }
-                        : slot.type === 'practice'
-                        ? { leftBorder: 'border-sky-500', iconBg: 'bg-sky-100 dark:bg-sky-500/20', iconText: 'text-sky-600 dark:text-sky-400', timeBg: 'bg-sky-50 dark:bg-sky-500/10', timeText: 'text-sky-700 dark:text-sky-300' }
-                        : { leftBorder: 'border-emerald-500', iconBg: 'bg-emerald-100 dark:bg-emerald-500/20', iconText: 'text-emerald-600 dark:text-emerald-400', timeBg: 'bg-emerald-50 dark:bg-emerald-500/10', timeText: 'text-emerald-700 dark:text-emerald-300' };
-
-                      return (
-                        <div key={idx} className={`flex items-center justify-between p-2 rounded-xl bg-slate-50 dark:bg-white/5 border-l-[3px] border-y border-r border-border/40 hover:shadow-md transition-shadow ${style.leftBorder}`}>
-                          <div className="flex items-center gap-3">
-                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${style.iconBg} ${style.iconText}`}>
-                              {slot.type === 'theory' ? <IconBooks size={18} /> : slot.type === 'practice' ? <IconCar size={18} /> : <IconActivity size={18} />}
-                            </div>
-                            <div className="flex flex-col">
-                              <span className="text-[13px] font-bold text-text-primary leading-none mb-1">
-                                {daysMap[slot.day] || slot.day}
-                              </span>
-                            </div>
-                          </div>
-                          
-                          <div className="flex items-center gap-2">
-                            <span className={`px-2 py-1 rounded-md text-[13px] font-bold ${style.timeBg} ${style.timeText}`}>
-                              {slot.startTime}
-                            </span>
-                            <span className="text-xs font-medium text-text-muted">
-                              ({slot.type === 'theory' ? 'Nazariya' : 'Amaliyot'})
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="p-4 pt-3 bg-white dark:bg-[#0B0F19] grid grid-cols-2 gap-3" onClick={(e) => e.stopPropagation()}>
-                  <div 
-                    className="flex flex-row items-center justify-center gap-2 py-2.5 rounded-xl border border-border/50 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 hover:border-indigo-500/30 transition-all cursor-pointer text-center group/btn"
-                    onClick={(e) => handleEditGroup(group, e)}
-                  >
-                    <IconEdit size={18} stroke={2} className="text-indigo-500 group-hover/btn:scale-110 transition-transform" />
-                    <span className="font-bold text-text-primary text-sm">Tahrir</span>
-                  </div>
-
+                <div className="flex items-center gap-2 px-4 md:px-5 py-3 border-t border-border">
+                  <Button variant="outline" size="sm" className="flex-1 gap-1.5 min-h-[40px]" onClick={(e) => handleEditGroup(group, e)}>
+                    <IconEdit size={16} /> Tahrirlash
+                  </Button>
                   {group.status === 'active' ? (
-                    <div 
-                      className="flex flex-row items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-white shadow-md shadow-emerald-500/20 transition-all cursor-pointer text-center group/btn"
-                      onClick={() => handleCompleteGroup(group.id)}
-                    >
-                      <IconCheck size={18} stroke={2.5} className="group-hover/btn:scale-110 transition-transform" />
-                      <span className="font-bold text-sm">Tugatish</span>
-                    </div>
+                    <Button variant="outline" size="sm" className="flex-1 gap-1.5 min-h-[40px] text-success" onClick={() => handleCompleteGroup(group.id)}>
+                      <IconCheck size={16} /> Tugatish
+                    </Button>
                   ) : (
-                    <div 
-                      className="flex flex-row items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white shadow-md shadow-orange-500/20 transition-all cursor-pointer text-center group/btn"
-                      onClick={() => handleReactivateGroup(group.id)}
-                    >
-                      <IconArrowBackUp size={18} stroke={2.5} className="group-hover/btn:scale-110 transition-transform" />
-                      <span className="font-bold text-sm">Tiklash</span>
-                    </div>
+                    <Button variant="outline" size="sm" className="flex-1 gap-1.5 min-h-[40px] text-warning" onClick={() => handleReactivateGroup(group.id)}>
+                      <IconArrowBackUp size={16} /> Tiklash
+                    </Button>
                   )}
+                  <Button variant="outline" size="sm" className="w-10 min-h-[40px] p-0" title="Excelga yuklash" aria-label="Excelga yuklash" onClick={() => handleExportGroup(group)}>
+                    <IconDownload size={16} />
+                  </Button>
                 </div>
-              </Card>
-            </motion.div>
-          ))
+              </div>
+            );
+          })
         )}
       </div>
+
+      <button
+        type="button"
+        onClick={handleOpenAddModal}
+        className="md:hidden fixed right-4 bottom-[88px] z-30 w-14 h-14 rounded-2xl bg-accent text-white shadow-lg shadow-accent/30 flex items-center justify-center"
+        aria-label="Guruh yaratish"
+      >
+        <IconPlus size={26} />
+      </button>
 
       {totalPages > 1 && (
         <div className="flex justify-between items-center px-4 py-4 bg-bg-card border border-border rounded-xl mt-4">

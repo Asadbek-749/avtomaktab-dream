@@ -14,10 +14,11 @@ import { Input } from '../../../components/ui/Input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../../components/ui/Table';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/Card';
 import { Modal } from '../../../components/ui/Modal';
+import { CountUp } from '../../../components/ui/CountUp';
 import { exportToExcel } from '../../../utils/exportExcel';
 import { 
   IconPlus, IconSearch, IconEdit, IconTrash, 
-  IconDownload, IconCash, IconArrowLeft, IconUser, IconCar, IconEye
+  IconDownload, IconCash, IconArrowLeft, IconPhone, IconUser, IconCar, IconEye
 } from '@tabler/icons-react';
 import { motion } from 'framer-motion';
 import { useForm as useRHForm, useWatch } from 'react-hook-form';
@@ -204,98 +205,163 @@ export const GroupDetailsPage = () => {
     return matchSearch && matchFilter;
   });
 
+  const compact = (n: number) => n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '').replace('.', ',')} mln` : n >= 1000 ? `${Math.round(n / 1000)} ming` : String(n);
+  const DAY_SHORT: Record<string, string> = { mon: 'Du', tue: 'Se', wed: 'Cho', thu: 'Pa', fri: 'Ju', sat: 'Sha', sun: 'Ya' };
+  const totalDebt = groupStudents.reduce((sum, st) => sum + Math.max(0, Number(st.coursePrice) - Number(st.paidAmount)), 0);
+  const totalPaid = groupStudents.reduce((sum, st) => sum + Number(st.paidAmount || 0), 0);
+  const exportStudents = () => exportToExcel({
+    data: filteredStudents,
+    fileName: 'Oquvchilar',
+    columns: [
+      { header: 'Ism', key: 'firstName' },
+      { header: 'Familiya', key: 'lastName' },
+      { header: 'Telefon', key: 'phone' },
+      { header: 'JSHSHR', key: 'pinfl' },
+      { header: 'Pasport', key: 'passport' }
+    ]
+  });
+  const FILTERS: { key: typeof filterType; label: string }[] = [
+    { key: 'all', label: 'Barchasi' },
+    { key: 'debt', label: 'Qarzdorlar' },
+    { key: 'paid', label: "To'laganlar" },
+  ];
+
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6 pb-10">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <Button variant="outline" className="p-2 border-border" onClick={() => navigate('/admin/groups')}>
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4 md:space-y-6">
+      {/* Sarlavha */}
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={() => navigate('/admin/groups')} className="w-11 h-11 rounded-[10px] border border-border bg-bg-card flex items-center justify-center text-text-secondary hover:bg-bg-hover flex-shrink-0" aria-label="Orqaga">
           <IconArrowLeft size={20} />
-        </Button>
-        <div>
-          <h2 className="text-2xl font-bold text-text-primary">{group.name}</h2>
-          <p className="text-text-muted">Guruh ma'lumotlari va o'quvchilari</p>
+        </button>
+        <div className="flex-1 min-w-0">
+          <h2 className="text-xl md:text-2xl font-bold text-text-primary truncate">{group.name}</h2>
+          <p className="text-sm text-text-secondary truncate">{users.find(u => u.id === group.teacherId)?.name || "O'qituvchi biriktirilmagan"}</p>
+        </div>
+        <span className={group.status === 'active' ? 'px-2.5 py-1 rounded-full text-xs font-semibold bg-success/10 text-success' : 'px-2.5 py-1 rounded-full text-xs font-semibold bg-bg-hover text-text-muted'}>
+          {group.status === 'active' ? 'Faol' : 'Tugatilgan'}
+        </span>
+      </div>
+
+      {/* Ko'rsatkichlar */}
+      <div className="stagger grid grid-cols-3 gap-2.5 md:gap-4">
+        <div className="bg-bg-card border border-border rounded-2xl p-3 md:p-4">
+          <div className="text-xs md:text-sm text-text-secondary">O'quvchilar</div>
+          <div className="text-lg md:text-2xl font-extrabold tabular"><CountUp value={groupStudents.length} /></div>
+        </div>
+        <div className="bg-bg-card border border-border rounded-2xl p-3 md:p-4 min-w-0">
+          <div className="text-xs md:text-sm text-text-secondary">To'langan</div>
+          <div className="text-lg md:text-2xl font-extrabold tabular text-success truncate"><span className="md:hidden">{compact(totalPaid)}</span><span className="hidden md:inline"><CountUp value={totalPaid} /></span></div>
+        </div>
+        <div className="bg-bg-card border border-border rounded-2xl p-3 md:p-4 min-w-0">
+          <div className="text-xs md:text-sm text-text-secondary">Qarz</div>
+          <div className="text-lg md:text-2xl font-extrabold tabular text-danger truncate"><span className="md:hidden">{compact(totalDebt)}</span><span className="hidden md:inline"><CountUp value={totalDebt} /></span></div>
         </div>
       </div>
 
-      {/* Group Stats & Schedule */}
-      <Card className="border-border shadow-sm">
-        <CardContent className="p-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div>
-              <p className="text-sm text-text-muted mb-1">O'qituvchi</p>
-              <p className="font-semibold text-text-primary">{users.find(u => u.id === group.teacherId)?.name || "Noma'lum"}</p>
-            </div>
-            <div>
-              <p className="text-sm text-text-muted mb-1">Dars kunlari</p>
-              <div className="flex flex-wrap gap-2">
-                {Array.isArray(group.schedule) && group.schedule.map((s: any, idx: number) => (
-                  <span key={idx} className={`text-xs px-2 py-1 rounded-full ${s.type === 'theory' ? 'bg-info/10 text-info' : 'bg-success/10 text-success'}`}>
-                    <span className="capitalize">{s.day}</span> {s.startTime}
-                  </span>
-                ))}
+      {Array.isArray(group.schedule) && group.schedule.length > 0 && (
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0 md:flex-wrap">
+          {group.schedule.map((sl: any, idx: number) => (
+            <span
+              key={idx}
+              className={sl.type === 'practice'
+                ? 'inline-flex items-center gap-1 h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap bg-[#F4F3FF] text-[#5925DC] dark:bg-[#5925DC]/20 dark:text-[#BDB4FE]'
+                : 'inline-flex items-center gap-1 h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap bg-accent-bg text-accent'}
+            >
+              {DAY_SHORT[sl.day] || sl.day} {sl.startTime} · {sl.type === 'practice' ? 'Amaliyot' : 'Nazariya'}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Qidiruv va filtrlar */}
+      <div className="flex flex-col md:flex-row md:items-center gap-3">
+        <div className="relative w-full md:w-72">
+          <IconSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none z-10" size={18} />
+          <Input
+            placeholder="Ism yoki telefon"
+            className="pl-10 h-11"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0">
+          {FILTERS.map(f => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setFilterType(f.key)}
+              className={filterType === f.key
+                ? 'h-9 px-4 rounded-full text-sm font-semibold whitespace-nowrap border bg-accent text-white border-accent'
+                : 'h-9 px-4 rounded-full text-sm font-semibold whitespace-nowrap border bg-bg-card text-text-secondary border-border hover:bg-bg-hover'}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-2 md:ml-auto">
+          <Button variant="outline" className="gap-2 flex-1 md:flex-none" onClick={exportStudents}>
+            <IconDownload size={18} /> Eksport
+          </Button>
+          <Button className="gap-2 hidden md:inline-flex" onClick={handleOpenAddModal}>
+            <IconPlus size={18} /> O'quvchi qo'shish
+          </Button>
+        </div>
+      </div>
+
+      {/* Telefon: o'quvchi kartochkalari */}
+      <div className="stagger md:hidden flex flex-col gap-2.5">
+        {filteredStudents.length === 0 && (
+          <div className="bg-bg-card border border-border rounded-2xl py-10 text-center text-text-muted">O'quvchilar topilmadi</div>
+        )}
+        {filteredStudents.map(student => {
+          const paid = Number(student.paidAmount);
+          const price = Number(student.coursePrice);
+          const debt = price - paid;
+          const percent = price > 0 ? Math.min(100, Math.round((paid / price) * 100)) : 0;
+          return (
+            <div key={student.id} className="bg-bg-card border border-border rounded-2xl p-4">
+              <div className="flex items-start gap-3">
+                <span className="w-11 h-11 rounded-full bg-accent-bg text-accent font-bold text-sm flex items-center justify-center flex-shrink-0">
+                  {(student.firstName?.[0] || '') + (student.lastName?.[0] || '')}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold truncate">{student.firstName} {student.lastName}</div>
+                  <div className="text-sm text-text-secondary truncate">Instruktor: {getInstructorName(student.instructorId)}</div>
+                </div>
+              </div>
+              <div className="mt-3">
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="text-success font-semibold tabular">{paid.toLocaleString()} so'm</span>
+                  {debt > 0 ? <span className="text-danger font-semibold tabular">Qarz: {debt.toLocaleString()}</span> : <span className="text-success font-semibold">To'langan</span>}
+                </div>
+                <div className="h-2 w-full bg-bg-hover rounded-full overflow-hidden">
+                  <div className={`h-full rounded-full ${percent === 100 ? 'bg-success' : percent > 50 ? 'bg-warning' : 'bg-danger'}`} style={{ width: `${percent}%` }} />
+                </div>
+              </div>
+              <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border">
+                <a href={`tel:${student.phone}`} className="w-11 h-11 rounded-[10px] border border-border flex items-center justify-center text-text-secondary" aria-label="Qo'ng'iroq qilish"><IconPhone size={20} /></a>
+                <button type="button" onClick={() => handleEditStudent(student)} className="w-11 h-11 rounded-[10px] border border-border flex items-center justify-center text-text-secondary" aria-label="Tahrirlash"><IconEdit size={20} /></button>
+                <button type="button" onClick={() => { setSelectedStudentForHistory(student); setHistoryModalOpen(true); }} className="w-11 h-11 rounded-[10px] border border-border flex items-center justify-center text-text-secondary" aria-label="To'lovlar tarixi"><IconEye size={20} /></button>
+                <Button className="flex-1 min-h-[44px] gap-1.5 bg-success hover:bg-success/90 text-white" onClick={() => { setSelectedStudentForPayment(student); setPaymentModalOpen(true); }}>
+                  <IconCash size={18} /> To'lov
+                </Button>
               </div>
             </div>
-            <div>
-              <p className="text-sm text-text-muted mb-1">Holati</p>
-              <span className={`text-xs px-2 py-1 rounded-full ${group.status === 'active' ? 'bg-success/10 text-success' : 'bg-text-muted/10 text-text-muted'}`}>
-                {group.status === 'active' ? 'Faol' : 'Tugatilgan'}
-              </span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Students Toolbar */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="relative w-64">
-            <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" size={18} />
-            <Input 
-              placeholder="O'quvchi qidirish..." 
-              className="pl-10"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-          <div className="flex bg-bg-base border border-border rounded-lg p-1">
-            <button 
-              className={`px-3 py-1 text-sm rounded-md transition-colors ${filterType === 'all' ? 'bg-accent text-white' : 'text-text-secondary hover:text-text-primary'}`}
-              onClick={() => setFilterType('all')}
-            >Barchasi</button>
-            <button 
-              className={`px-3 py-1 text-sm rounded-md transition-colors ${filterType === 'debt' ? 'bg-danger text-white' : 'text-text-secondary hover:text-text-primary'}`}
-              onClick={() => setFilterType('debt')}
-            >Qarzdorlar</button>
-            <button 
-              className={`px-3 py-1 text-sm rounded-md transition-colors ${filterType === 'paid' ? 'bg-success text-white' : 'text-text-secondary hover:text-text-primary'}`}
-              onClick={() => setFilterType('paid')}
-            >To'laganlar</button>
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" className="gap-2" onClick={() => exportToExcel({
-            data: filteredStudents, 
-            fileName: 'Oquvchilar',
-            columns: [
-              { header: 'Ism', key: 'firstName' },
-              { header: 'Familiya', key: 'lastName' },
-              { header: 'Telefon', key: 'phone' },
-              { header: 'JSHSHR', key: 'pinfl' },
-              { header: 'Pasport', key: 'passport' }
-            ]
-          })}>
-            <IconDownload size={18} />
-            Eksport
-          </Button>
-          <Button className="gap-2" onClick={handleOpenAddModal}>
-            <IconPlus size={18} />
-            O'quvchi qo'shish
-          </Button>
-        </div>
+          );
+        })}
       </div>
 
-      {/* Students Table */}
-      <Card className="border-border shadow-sm overflow-hidden">
+      <button
+        type="button"
+        onClick={handleOpenAddModal}
+        className="md:hidden fixed right-4 bottom-[88px] z-30 w-14 h-14 rounded-2xl bg-accent text-white shadow-lg shadow-accent/30 flex items-center justify-center"
+        aria-label="O'quvchi qo'shish"
+      >
+        <IconPlus size={26} />
+      </button>
+
+      {/* Kompyuter: jadval */}
+      <Card className="hidden md:block border-border overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow>
@@ -316,7 +382,7 @@ export const GroupDetailsPage = () => {
                 const paid = Number(student.paidAmount);
                 const price = Number(student.coursePrice);
                 const debt = price - paid;
-                const percent = Math.min(100, Math.round((paid / price) * 100)) || 0;
+                const percent = price > 0 ? Math.min(100, Math.round((paid / price) * 100)) : 0;
                 
                 return (
                   <TableRow key={student.id} className="hover:bg-bg-hover transition-colors">

@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../../../services/api';
 import { Student, PracticeGroup, Group } from '../../../types';
-import { IconArrowLeft, IconUsers, IconWallet, IconTrash, IconEdit, IconArchive, IconFileSpreadsheet, IconUserPlus } from '@tabler/icons-react';
+import { IconArrowLeft, IconUsers, IconWallet, IconTrash, IconEdit, IconArchive, IconFileSpreadsheet, IconUserPlus, IconPhone } from '@tabler/icons-react';
 import { Button } from '../../../components/ui/Button';
 import { formatCurrency } from '../../../utils/formatCurrency';
 import * as XLSX from 'xlsx';
@@ -156,119 +156,116 @@ export const PracticeGroupProfilePage = () => {
 
   const totalIncome = students.length * instructorPrice;
 
+  const removeFromGroup = async (studentId: string) => {
+    if (await confirm("Ushbu o'quvchini guruhdan chiqarmoqchimisiz?")) {
+      try {
+        await api.updateStudent(studentId, { practiceGroupId: undefined, practiceStatus: 'not_started' });
+        loadData();
+      } catch (e) {
+        alert("Xatolik yuz berdi");
+      }
+    }
+  };
+  const theoryName = (groupId?: string) => allTheoryGroups.find(g => g.id === groupId)?.name || 'Guruhsiz';
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <button onClick={() => navigate(-1)} className="p-2 bg-bg-card border border-border rounded-xl text-text-secondary hover:text-text-primary transition-colors">
-          <IconArrowLeft size={24} />
+    <div className="space-y-4 md:space-y-6">
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={() => navigate(-1)} className="w-11 h-11 rounded-[10px] bg-bg-card border border-border flex items-center justify-center text-text-secondary hover:bg-bg-hover flex-shrink-0" aria-label="Orqaga">
+          <IconArrowLeft size={20} />
         </button>
-        <h1 className="text-2xl font-bold text-text-primary">Guruh profili</h1>
+        <div className="flex-1 min-w-0">
+          <h1 className="text-xl md:text-2xl font-bold text-text-primary truncate">{group.name}</h1>
+          <p className="text-sm text-text-secondary">Amaliyot guruhi</p>
+        </div>
+        <span className={group.status === 'active' ? 'px-2.5 py-1 rounded-full text-xs font-semibold bg-success/10 text-success' : 'px-2.5 py-1 rounded-full text-xs font-semibold bg-bg-hover text-text-muted'}>
+          {group.status === 'active' ? 'Faol' : 'Arxivda'}
+        </span>
       </div>
 
-      {/* Info Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <div className="bg-bg-card rounded-2xl p-6 border border-border shadow-sm">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
-              <IconUsers size={24} />
-            </div>
-            <div>
-              <p className="text-sm text-text-secondary mb-1">Guruh nomi</p>
-              <h2 className="text-xl font-bold text-text-primary">{group.name}</h2>
-            </div>
+      <div className="stagger grid grid-cols-2 gap-3 md:gap-4">
+        <div className="bg-bg-card border border-border rounded-2xl p-3.5 md:p-5">
+          <div className="flex items-center gap-2 text-xs md:text-sm font-semibold text-text-secondary">
+            <span className="w-8 h-8 rounded-lg bg-accent-bg text-accent flex items-center justify-center"><IconUsers size={18} /></span>
+            O'quvchilar
           </div>
+          <div className="mt-2 text-lg md:text-2xl font-extrabold tabular">{students.length} ta</div>
         </div>
-        <div className="bg-bg-card rounded-2xl p-6 border border-border shadow-sm">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500">
-              <IconUsers size={24} />
-            </div>
-            <div>
-              <p className="text-sm text-text-secondary mb-1">O'quvchilar soni</p>
-              <h2 className="text-xl font-bold text-text-primary">{students.length} ta</h2>
-            </div>
+        <div className="bg-bg-card border border-border rounded-2xl p-3.5 md:p-5 min-w-0">
+          <div className="flex items-center gap-2 text-xs md:text-sm font-semibold text-text-secondary">
+            <span className="w-8 h-8 rounded-lg bg-success/10 text-success flex items-center justify-center"><IconWallet size={18} /></span>
+            Jami daromad
           </div>
-        </div>
-        <div className="bg-bg-card rounded-2xl p-6 border border-border shadow-sm">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-green-500/10 flex items-center justify-center text-green-500">
-              <IconWallet size={24} />
-            </div>
-            <div>
-              <p className="text-sm text-text-secondary mb-1">Jami daromad</p>
-              <h2 className="text-xl font-bold text-text-primary">{formatCurrency(totalIncome)}</h2>
-            </div>
-          </div>
+          <div className="mt-2 text-lg md:text-2xl font-extrabold tabular text-success truncate">{formatCurrency(totalIncome)}</div>
         </div>
       </div>
 
-      {/* Actions */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
         {group.status === 'active' && (
-          <Button 
-            className="bg-green-500/10 text-green-500 hover:bg-green-500 hover:text-white border-transparent"
-            onClick={() => setIsMassAssignModalOpen(true)}
-          >
-            <IconUserPlus size={18} className="mr-2" /> O'quvchi qo'shish
+          <Button className="gap-2 col-span-2 sm:col-span-1" onClick={() => setIsMassAssignModalOpen(true)}>
+            <IconUserPlus size={18} /> O'quvchi qo'shish
           </Button>
         )}
-        <Button variant="outline" onClick={handleExportExcel} className="border-blue-500/20 text-blue-500 hover:bg-blue-500/10">
-          <IconFileSpreadsheet size={18} className="mr-2" /> Excel yuklab olish
+        <Button variant="outline" className="gap-2" onClick={handleExportExcel}>
+          <IconFileSpreadsheet size={18} /> Excel
         </Button>
-        <Button variant="outline" onClick={handleEditName}>
-          <IconEdit size={18} className="mr-2" /> Tahrirlash
+        <Button variant="outline" className="gap-2" onClick={handleEditName}>
+          <IconEdit size={18} /> Nomini o'zgartirish
         </Button>
         {group.status === 'active' && (
-          <Button variant="outline" onClick={handleArchive} className="border-yellow-500/20 text-yellow-500 hover:bg-yellow-500/10">
-            <IconArchive size={18} className="mr-2" /> Arxivlash
+          <Button variant="outline" className="gap-2 text-warning" onClick={handleArchive}>
+            <IconArchive size={18} /> Arxivlash
           </Button>
         )}
-        <Button variant="outline" onClick={handleDelete} className="border-red-500/20 text-red-500 hover:bg-red-500/10">
-          <IconTrash size={18} className="mr-2" /> O'chirish
+        <Button variant="outline" className="gap-2 text-danger" onClick={handleDelete}>
+          <IconTrash size={18} /> O'chirish
         </Button>
       </div>
 
-      {/* Students Table */}
-      <div className="bg-bg-card rounded-2xl border border-border overflow-hidden">
+      {/* Telefon: kartochkalar */}
+      <div className="stagger md:hidden flex flex-col gap-2.5">
+        {students.length === 0 && (
+          <div className="bg-bg-card border border-border rounded-2xl py-10 text-center text-text-muted">O'quvchilar yo'q</div>
+        )}
+        {students.map(student => (
+          <div key={student.id} className="bg-bg-card border border-border rounded-2xl p-4">
+            <div className="font-semibold">{student.lastName || ''} {student.firstName || ''}</div>
+            <div className="text-sm text-text-secondary">{theoryName(student.groupId)}</div>
+            <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border">
+              <a href={`tel:${student.phone}`} className="w-11 h-11 rounded-[10px] border border-border flex items-center justify-center text-text-secondary" aria-label="Qo'ng'iroq qilish"><IconPhone size={20} /></a>
+              <Button variant="outline" className="flex-1 text-danger" onClick={() => removeFromGroup(student.id)}>Guruhdan chiqarish</Button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Kompyuter: jadval */}
+      <div className="hidden md:block bg-bg-card rounded-2xl border border-border overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
-            <thead className="bg-bg-base/50">
+            <thead className="bg-bg-base">
               <tr>
-                <th className="py-3 px-4 font-medium text-text-secondary">F.I.O</th>
-                <th className="py-3 px-4 font-medium text-text-secondary">Telefon</th>
-                <th className="py-3 px-4 font-medium text-text-secondary">Asosiy Guruh</th>
-                <th className="py-3 px-4 font-medium text-text-secondary text-right">Amallar</th>
+                <th className="py-3 px-4 text-sm font-semibold text-text-secondary">F.I.O</th>
+                <th className="py-3 px-4 text-sm font-semibold text-text-secondary">Telefon</th>
+                <th className="py-3 px-4 text-sm font-semibold text-text-secondary">Nazariy guruh</th>
+                <th className="py-3 px-4 text-sm font-semibold text-text-secondary text-right">Amallar</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/50">
+            <tbody className="divide-y divide-border">
               {students.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="py-8 text-center text-text-secondary">O'quvchilar yo'q</td>
                 </tr>
               ) : (
                 students.map(student => (
-                  <tr key={student.id} className="hover:bg-bg-base/50 transition-colors border-b border-border/50 last:border-0">
-                    <td className="py-3 px-4 text-text-primary">{student.lastName || ''} {student.firstName || ''}</td>
+                  <tr key={student.id} className="hover:bg-bg-hover transition-colors">
+                    <td className="py-3 px-4 font-medium text-text-primary">{student.lastName || ''} {student.firstName || ''}</td>
                     <td className="py-3 px-4 text-text-secondary">{student.phone}</td>
-                    <td className="py-3 px-4 text-text-secondary">
-                      <span className="px-2 py-1 bg-accent/10 text-accent rounded-lg text-sm">
-                        {allTheoryGroups.find(g => g.id === student.groupId)?.name || 'Guruhsiz'}
-                      </span>
+                    <td className="py-3 px-4">
+                      <span className="px-2 py-1 bg-accent-bg text-accent rounded-lg text-sm">{theoryName(student.groupId)}</span>
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <Button size="sm" variant="outline" onClick={async () => {
-                        if(await confirm("Ushbu o'quvchini guruhdan chiqarmoqchimisiz?")) {
-                          try {
-                            await api.updateStudent(student.id, { practiceGroupId: undefined, practiceStatus: 'not_started' });
-                            loadData();
-                          } catch (e) {
-                            alert("Xatolik yuz berdi");
-                          }
-                        }
-                      }}>
-                        Guruhdan chiqarish
-                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => removeFromGroup(student.id)}>Guruhdan chiqarish</Button>
                     </td>
                   </tr>
                 ))

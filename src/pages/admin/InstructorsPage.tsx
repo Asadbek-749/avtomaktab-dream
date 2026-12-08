@@ -3,12 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 import { User, Branch } from '../../types';
 import { useAuthStore } from '../../store/authStore';
-import { IconPlus, IconEdit, IconTrash, IconCar, IconChevronDown } from '@tabler/icons-react';
+import { IconPlus, IconEdit, IconTrash, IconCar, IconChevronDown, IconChevronRight, IconPhone } from '@tabler/icons-react';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { Input } from '../../components/ui/Input';
 import { exportToExcel } from '../../utils/exportExcel';
-import { IconDownload, IconWallet, IconCashBanknote } from '@tabler/icons-react';
+import { IconDownload } from '@tabler/icons-react';
 import { useConfirm } from '../../hooks/useConfirm';
 import { useInstructorPaymentStore } from '../../store/instructorPaymentStore';
 import { formatCurrency } from '../../utils/formatCurrency';
@@ -182,15 +182,20 @@ export const InstructorsPage = () => {
     return true;
   });
 
+  const initialsOf = (name: string) => name.split(' ').filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase();
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-2xl font-bold text-text-primary">Instruktorlar (Amaliyot)</h1>
-        <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+    <div className="space-y-4 md:space-y-6">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl md:text-2xl font-bold text-text-primary">Amaliyot instruktorlari</h1>
+          <p className="text-sm text-text-secondary">{filteredInstructors.length} ta instruktor</p>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2">
           {currentUser?.role === 'superadmin' && (
             <div className="relative">
               <select
-                className="appearance-none bg-white dark:bg-bg-card border border-border/50 rounded-xl pl-4 pr-10 py-2.5 text-sm font-medium text-text-primary focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all cursor-pointer hover:bg-gray-50 dark:hover:bg-bg-base shadow-sm h-[42px] min-w-[200px]"
+                className="appearance-none w-full bg-bg-card border border-border rounded-[10px] pl-4 pr-10 h-11 text-base md:text-sm font-medium text-text-primary focus:outline-none focus:border-accent cursor-pointer sm:min-w-[200px]"
                 value={selectedBranchId}
                 onChange={(e) => setSelectedBranchId(e.target.value)}
               >
@@ -202,102 +207,97 @@ export const InstructorsPage = () => {
               <IconChevronDown size={16} className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
             </div>
           )}
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 sm:flex gap-2">
             <Button variant="outline" className="gap-2" onClick={handleExportFinance}>
-              <IconDownload size={18} /> Moliya hisoboti
+              <IconDownload size={18} /> Moliya
             </Button>
             <Button variant="outline" className="gap-2" onClick={handleExport}>
-              <IconDownload size={18} /> Excel
+              <IconDownload size={18} /> Ro'yxat
             </Button>
-            <Button onClick={() => handleOpenModal()} className="flex items-center gap-2">
-              <IconPlus size={20} />
-              Yangi qo'shish
+            <Button onClick={() => handleOpenModal()} className="gap-2 hidden md:inline-flex">
+              <IconPlus size={18} /> Instruktor qo'shish
             </Button>
           </div>
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {filteredInstructors.map(instructor => (
-          <div 
-            key={instructor.id} 
-            onClick={() => navigate(`/${currentUser?.role}/instructors/${instructor.id}`)}
-            className="group glass-panel luxury-shadow relative rounded-[20px] p-5 cursor-pointer hover:-translate-y-1.5 hover:shadow-xl hover:shadow-accent/20 transition-all duration-500 overflow-hidden"
-          >
-            {/* Premium Glow Effect */}
-            <div className="absolute -inset-1 bg-gradient-to-br from-accent/30 via-transparent to-blue-500/30 opacity-0 group-hover:opacity-100 blur-xl transition-opacity duration-500 -z-10" />
-            <div className="absolute inset-0 bg-gradient-to-br from-white/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 z-0 pointer-events-none" />
+      {filteredInstructors.length === 0 && (
+        <div className="bg-bg-card border border-border rounded-2xl py-12 text-center text-text-muted">Instruktorlar yo'q</div>
+      )}
 
-            <div className="relative z-10">
-              <div className="flex justify-between items-start mb-4">
+      <div className="stagger grid gap-3 md:gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {filteredInstructors.map(instructor => {
+          const fin = summary.find(s => s.instructorId === instructor.id);
+          return (
+            <div key={instructor.id} className="lift bg-bg-card border border-border rounded-2xl flex flex-col hover:border-accent/40">
+              <button
+                type="button"
+                onClick={() => navigate(`/${currentUser?.role}/instructors/${instructor.id}`)}
+                className="p-4 text-left flex-1"
+              >
                 <div className="flex items-center gap-3">
-                  <div className="relative">
-                    <div className="w-12 h-12 rounded-[14px] bg-gradient-to-br from-accent to-blue-600 text-white flex items-center justify-center shadow-md shadow-accent/30 group-hover:scale-105 transition-transform duration-500">
-                      <IconCar size={24} stroke={1.5} />
-                    </div>
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-text-primary group-hover:text-transparent group-hover:bg-clip-text group-hover:bg-gradient-to-r group-hover:from-accent group-hover:to-blue-500 transition-all duration-300 leading-tight">{instructor.name}</h3>
-                    <p className="text-xs text-text-secondary mt-0.5 line-clamp-1">{instructor.phone}</p>
-                  </div>
+                  <span className="w-12 h-12 rounded-full bg-[#F4F3FF] text-[#5925DC] dark:bg-[#5925DC]/20 dark:text-[#BDB4FE] font-bold flex items-center justify-center flex-shrink-0">
+                    {initialsOf(instructor.name)}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-semibold truncate">{instructor.name}</span>
+                    <span className="block text-sm text-text-secondary truncate">{instructor.phone}</span>
+                  </span>
+                  <IconChevronRight size={20} className="text-text-muted flex-shrink-0" />
                 </div>
-                
-                {/* Actions */}
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-bg-card/80 backdrop-blur-md rounded-lg p-1 border border-border/50">
-                  <button onClick={(e) => { e.stopPropagation(); handleOpenModal(instructor); }} className="text-accent hover:text-white hover:bg-accent p-1.5 rounded-md transition-colors" title="Tahrirlash">
-                    <IconEdit size={16} stroke={2} />
-                  </button>
-                  <button onClick={(e) => { e.stopPropagation(); handleDelete(instructor.id); }} className="text-red-500 hover:text-white hover:bg-red-500 p-1.5 rounded-md transition-colors" title="Arxivga o'tkazish">
-                    <IconTrash size={16} stroke={2} />
-                  </button>
-                </div>
-              </div>
 
-              <div className="space-y-1.5 mb-3 bg-white/5 dark:bg-black/20 p-3 rounded-xl border border-border/40 backdrop-blur-sm">
-                <div className="flex justify-between text-[13px]">
-                  <span className="text-text-muted">Login:</span>
-                  <span className="font-medium text-text-primary">{instructor.login}</span>
-                </div>
-                <div className="flex justify-between text-[13px]">
-                  <span className="text-text-muted">Mashina:</span>
-                  <span className="font-medium text-text-primary">{instructor.carModel} <span className="text-text-secondary text-xs">({instructor.carNumber})</span></span>
-                </div>
-                <div className="flex justify-between text-[13px]">
-                  <span className="text-text-muted">Korobka:</span>
-                  <span className="font-medium text-text-primary">{instructor.transmission === 'auto' ? 'Avtomat' : 'Mexanika'}</span>
+                <div className="flex items-center gap-2 mt-3 text-sm text-text-secondary">
+                  <IconCar size={16} className="flex-shrink-0" />
+                  <span className="truncate">{instructor.carModel || 'Mashina yo\'q'}</span>
+                  {instructor.carNumber && <span className="px-2 h-6 inline-flex items-center rounded-md border border-border text-xs font-semibold text-text-primary tabular flex-shrink-0">{instructor.carNumber}</span>}
+                  <span className="ml-auto text-xs font-semibold flex-shrink-0">{instructor.transmission === 'auto' ? 'Avtomat' : 'Mexanika'}</span>
                 </div>
                 {currentUser?.role === 'superadmin' && (
-                  <div className="flex justify-between text-[13px]">
-                    <span className="text-text-muted">Filial:</span>
-                    <span className="font-medium text-text-primary">{getBranchName(instructor.branchId || '')}</span>
+                  <div className="text-xs text-text-muted mt-1">Filial: {getBranchName(instructor.branchId || '')}</div>
+                )}
+
+                {fin && (
+                  <div className="grid grid-cols-3 gap-2 mt-3">
+                    <div className="bg-bg-base rounded-xl px-2.5 py-2 min-w-0">
+                      <div className="text-[11px] text-text-muted">O'quvchi</div>
+                      <div className="text-sm font-bold tabular">{fin.studentCount}</div>
+                    </div>
+                    <div className="bg-bg-base rounded-xl px-2.5 py-2 min-w-0">
+                      <div className="text-[11px] text-text-muted">Ishlagan</div>
+                      <div className="text-sm font-bold tabular text-success truncate">{formatCurrency(fin.totalEarned)}</div>
+                    </div>
+                    <div className="bg-bg-base rounded-xl px-2.5 py-2 min-w-0">
+                      <div className="text-[11px] text-text-muted">Qoldiq</div>
+                      <div className="text-sm font-bold tabular text-accent truncate">{formatCurrency(fin.balance)}</div>
+                    </div>
                   </div>
                 )}
+              </button>
+
+              <div className="flex items-center gap-2 px-4 py-3 border-t border-border">
+                <a href={`tel:${instructor.phone}`} className="w-10 h-10 rounded-[10px] border border-border flex items-center justify-center text-text-secondary hover:bg-bg-hover" aria-label="Qo'ng'iroq qilish">
+                  <IconPhone size={18} />
+                </a>
+                <Button variant="outline" size="sm" className="flex-1 gap-1.5 min-h-[40px]" onClick={() => handleOpenModal(instructor)}>
+                  <IconEdit size={16} /> Tahrirlash
+                </Button>
+                <Button variant="outline" size="sm" className="w-10 min-h-[40px] p-0 text-danger" title="Arxivga o'tkazish" aria-label="Arxivga o'tkazish" onClick={() => handleDelete(instructor.id)}>
+                  <IconTrash size={16} />
+                </Button>
               </div>
-              
-              {(() => {
-                const fin = summary.find(s => s.instructorId === instructor.id);
-                if (!fin) return null;
-                return (
-                  <div className="grid grid-cols-2 gap-2 mt-auto">
-                    <div className="bg-green-500/10 border border-green-500/20 rounded-xl p-2.5 flex flex-col justify-center transition-colors duration-300">
-                      <span className="text-[11px] font-medium text-green-500/80 flex items-center gap-1 mb-1">
-                        <IconWallet size={14} /> Ishlagan
-                      </span>
-                      <strong className="text-[13px] font-bold text-green-500 leading-none">{formatCurrency(fin.totalEarned)}</strong>
-                    </div>
-                    <div className="bg-accent/10 border border-accent/20 rounded-xl p-2.5 flex flex-col justify-center transition-colors duration-300">
-                      <span className="text-[11px] font-medium text-accent/80 flex items-center gap-1 mb-1">
-                        <IconCashBanknote size={14} /> Qoldiq
-                      </span>
-                      <strong className="text-[13px] font-bold text-accent leading-none">{formatCurrency(fin.balance)}</strong>
-                    </div>
-                  </div>
-                );
-              })()}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
+
+      <button
+        type="button"
+        onClick={() => handleOpenModal()}
+        className="md:hidden fixed right-4 bottom-[88px] z-30 w-14 h-14 rounded-2xl bg-accent text-white shadow-lg shadow-accent/30 flex items-center justify-center"
+        aria-label="Instruktor qo'shish"
+      >
+        <IconPlus size={26} />
+      </button>
 
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editingInstructor ? 'Tahrirlash' : 'Yangi Instruktor'}>
         <form onSubmit={handleSubmit} className="space-y-5 py-2">

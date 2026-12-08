@@ -65,7 +65,7 @@ export const StudentDetailsPage = () => {
           <CardContent className="space-y-4">
             <div className="flex justify-between items-center py-2 border-b border-border">
               <span className="text-text-secondary flex items-center gap-2"><IconPhone size={18}/> Telefon:</span>
-              <span className="font-medium">{student.phone}</span>
+              <a href={`tel:${student.phone}`} className="font-medium text-accent">{student.phone}</a>
             </div>
             {student.additionalPhone && (
               <div className="flex justify-between items-center py-2 border-b border-border">
@@ -102,15 +102,15 @@ export const StudentDetailsPage = () => {
           <CardContent className="space-y-4">
             <div className="flex justify-between items-center py-2 border-b border-border">
               <span className="text-text-secondary">Jami kurs narxi:</span>
-              <span className="font-bold text-lg">{student.coursePrice.toLocaleString()} so'm</span>
+              <span className="font-bold text-lg">{Number(student.coursePrice).toLocaleString()} so'm</span>
             </div>
             <div className="flex justify-between items-center py-2 border-b border-border">
               <span className="text-text-secondary">To'langan:</span>
-              <span className="font-bold text-success text-lg">{student.paidAmount.toLocaleString()} so'm</span>
+              <span className="font-bold text-success text-lg">{Number(student.paidAmount).toLocaleString()} so'm</span>
             </div>
             <div className="flex justify-between items-center py-2 border-b border-border">
               <span className="text-text-secondary">Qarzdorlik:</span>
-              <span className="font-bold text-danger text-lg">{(student.coursePrice - student.paidAmount).toLocaleString()} so'm</span>
+              <span className="font-bold text-danger text-lg">{(Number(student.coursePrice) - Number(student.paidAmount)).toLocaleString()} so'm</span>
             </div>
           </CardContent>
         </Card>

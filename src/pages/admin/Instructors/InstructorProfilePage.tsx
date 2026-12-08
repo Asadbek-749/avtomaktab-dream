@@ -176,58 +176,45 @@ export const InstructorProfilePage = () => {
   if (!instructor) return <div className="p-8 text-center text-text-secondary">Yuklanmoqda...</div>;
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <button onClick={() => navigate(-1)} className="p-2 bg-bg-card border border-border rounded-xl text-text-secondary hover:text-text-primary transition-colors">
+    <div className="space-y-4 md:space-y-6">
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={() => navigate(-1)} className="w-11 h-11 rounded-[10px] bg-bg-card border border-border flex items-center justify-center text-text-secondary hover:bg-bg-hover flex-shrink-0" aria-label="Orqaga">
           <IconArrowLeft size={20} />
         </button>
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">Instruktor Profili</h1>
-          <p className="text-text-secondary">{instructor.name}</p>
+        <div className="min-w-0">
+          <h1 className="text-xl md:text-2xl font-bold text-text-primary truncate">{instructor.name}</h1>
+          <p className="text-sm text-text-secondary">Instruktor profili</p>
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="glass-panel p-5 rounded-2xl flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-500">
-            <IconUsers size={24} />
+      <div className="stagger grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
+        <div className="bg-bg-card border border-border rounded-2xl p-3.5 md:p-5 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 bg-accent-bg text-accent"><IconUsers size={18} /></span>
+            <span className="text-xs md:text-sm font-semibold text-text-secondary truncate">O'quvchilar</span>
           </div>
-          <div>
-            <p className="text-sm text-text-secondary">Barcha O'quvchilar</p>
-            <p className="text-xl font-bold text-text-primary">{students.length} ta</p>
-          </div>
+          <div className="mt-2 text-base md:text-xl font-extrabold tabular truncate text-text-primary">{students.length} ta</div>
         </div>
-
-        <div className="glass-panel p-5 rounded-2xl flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-green-500/10 flex items-center justify-center text-green-500">
-            <IconWallet size={24} />
+        <div className="bg-bg-card border border-border rounded-2xl p-3.5 md:p-5 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 bg-success/10 text-success"><IconWallet size={18} /></span>
+            <span className="text-xs md:text-sm font-semibold text-text-secondary truncate">Ishlagan</span>
           </div>
-          <div>
-            <p className="text-sm text-text-secondary">Umumiy ishlagan puli</p>
-            <p className="text-xl font-bold text-green-500">{formatCurrency(totalEarned)}</p>
-          </div>
+          <div className="mt-2 text-base md:text-xl font-extrabold tabular truncate text-success">{formatCurrency(totalEarned)}</div>
         </div>
-
-        <div className="glass-panel p-5 rounded-2xl flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-orange-500/10 flex items-center justify-center text-orange-500">
-            <IconCashBanknote size={24} />
+        <div className="bg-bg-card border border-border rounded-2xl p-3.5 md:p-5 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 bg-warning/10 text-warning"><IconCashBanknote size={18} /></span>
+            <span className="text-xs md:text-sm font-semibold text-text-secondary truncate">Avanslar</span>
           </div>
-          <div>
-            <p className="text-sm text-text-secondary">Olingan avanslar</p>
-            <p className="text-xl font-bold text-orange-500">{formatCurrency(totalAdvances)}</p>
-          </div>
+          <div className="mt-2 text-base md:text-xl font-extrabold tabular truncate text-warning">{formatCurrency(totalAdvances)}</div>
         </div>
-
-        <div className="glass-panel p-5 rounded-2xl flex items-center gap-4 border-accent/20 border">
-          <div className="w-12 h-12 rounded-full bg-accent/10 flex items-center justify-center text-accent">
-            <IconWallet size={24} />
+        <div className="bg-bg-card border border-border rounded-2xl p-3.5 md:p-5 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 bg-accent-bg text-accent"><IconWallet size={18} /></span>
+            <span className="text-xs md:text-sm font-semibold text-text-secondary truncate">Qoldiq</span>
           </div>
-          <div>
-            <p className="text-sm text-text-secondary">Balans (Qoldiq)</p>
-            <p className="text-xl font-bold text-accent">{formatCurrency(balance)}</p>
-          </div>
+          <div className="mt-2 text-base md:text-xl font-extrabold tabular truncate text-accent">{formatCurrency(balance)}</div>
         </div>
       </div>
 
@@ -235,13 +222,15 @@ export const InstructorProfilePage = () => {
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
         {/* Left Sidebar */}
         <div className="lg:col-span-1 space-y-4">
-          <div className="glass-panel p-5 rounded-2xl space-y-4">
-            <div className="w-20 h-20 rounded-full bg-accent/20 flex items-center justify-center text-accent mx-auto">
-              <IconCar size={40} />
-            </div>
-            <div className="text-center">
-              <h3 className="font-bold text-lg text-text-primary">{instructor.name}</h3>
-              <p className="text-sm text-text-secondary">{instructor.phone}</p>
+          <div className="bg-bg-card border border-border p-4 md:p-5 rounded-2xl space-y-4">
+            <div className="flex lg:flex-col items-center gap-3 lg:text-center">
+              <div className="w-14 h-14 lg:w-20 lg:h-20 rounded-full bg-[#F4F3FF] text-[#5925DC] dark:bg-[#5925DC]/20 dark:text-[#BDB4FE] flex items-center justify-center flex-shrink-0">
+                <IconCar size={30} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-bold text-lg text-text-primary truncate">{instructor.name}</h3>
+                <a href={`tel:${instructor.phone}`} className="text-sm text-accent">{instructor.phone}</a>
+              </div>
             </div>
             
             <hr className="border-border/50" />

@@ -19,6 +19,7 @@ import {
 } from '@tabler/icons-react';
 import { exportToExcel } from '../../utils/exportExcel';
 import { cn, Button } from '../../components/ui/Button';
+import { CountUp } from '../../components/ui/CountUp';
 import { Modal } from '../../components/ui/Modal';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { ExpenseForm } from '../superadmin/ExpenseForm';
@@ -36,7 +37,7 @@ const KPI_TONE: Record<KpiTone, string> = {
 const Kpi: React.FC<{ label: string; value: number; tone: KpiTone; icon: React.ElementType; onClick?: () => void; children?: React.ReactNode }> = ({ label, value, tone, icon: Icon, onClick, children }) => {
   const Tag: any = onClick ? 'button' : 'div';
   return (
-    <Tag type={onClick ? 'button' : undefined} onClick={onClick} className="text-left bg-bg-card border border-border rounded-2xl p-3.5 md:p-5 flex flex-col min-w-0 hover:border-accent/30 transition-colors">
+    <Tag type={onClick ? 'button' : undefined} onClick={onClick} className="lift press text-left bg-bg-card border border-border rounded-2xl p-3.5 md:p-5 flex flex-col min-w-0 hover:border-accent/30">
       <div className="flex items-center gap-2">
         <span className={cn('w-8 h-8 md:w-9 md:h-9 rounded-lg flex items-center justify-center flex-shrink-0', KPI_TONE[tone])}>
           <Icon size={18} />
@@ -44,7 +45,7 @@ const Kpi: React.FC<{ label: string; value: number; tone: KpiTone; icon: React.E
         <span className="text-xs md:text-sm font-semibold text-text-secondary truncate">{label}</span>
       </div>
       <div className={cn('mt-3 text-lg md:text-[26px] font-extrabold tabular leading-tight break-all', tone === 'accent' ? 'text-text-primary' : KPI_TONE[tone].split(' ')[1])}>
-        {value.toLocaleString()} <span className="text-xs md:text-sm font-semibold text-text-muted">UZS</span>
+        <CountUp value={value} /> <span className="text-xs md:text-sm font-semibold text-text-muted">UZS</span>
       </div>
       {children}
     </Tag>
@@ -409,7 +410,7 @@ export const AdminDashboard = () => {
   const filteredStudentsForPayment = selectedGroupId ? branchStudents.filter(s => s.groupId === selectedGroupId && (s.coursePrice - s.paidAmount) > 0) : [];
 
   const renderTxList = (list: typeof transactions) => (
-    <ul className="divide-y divide-border">
+    <ul className="stagger divide-y divide-border">
       {list.length === 0 && <li className="py-10 text-center text-text-muted">Ma'lumot topilmadi</li>}
       {list.map((t) => (
         <li key={t.id} className="flex items-center gap-3 px-4 py-3">
@@ -494,7 +495,7 @@ export const AdminDashboard = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+      <div className="stagger grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         <Kpi label="Jami tushum" value={totalIncome} tone="success" icon={IconTrendingUp}>
           <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-2 text-xs text-text-secondary">
             <span>Naqd: <b className="tabular">{totalIncomeCash.toLocaleString()}</b></span>
@@ -507,7 +508,7 @@ export const AdminDashboard = () => {
         <Kpi label="Qarzdorlik" value={expectedIncome} tone="warning" icon={IconAlertCircle} onClick={() => { setActiveTab('debt'); setCurrentPage(1); }} />
       </div>
 
-      <div className="grid grid-cols-3 gap-2.5 md:gap-4">
+      <div className="stagger grid grid-cols-3 gap-2.5 md:gap-4">
         {[
           { key: 'students', label: "O'quvchilar", value: displayStudents.length, icon: IconUsers },
           { key: 'groups', label: 'Guruhlar', value: displayGroups.length, icon: IconBooks },
@@ -517,13 +518,13 @@ export const AdminDashboard = () => {
             key={c.key}
             type="button"
             onClick={() => setActiveListModal(c.key as any)}
-            className="flex flex-col md:flex-row md:items-center gap-2 md:gap-3 bg-bg-card border border-border rounded-2xl p-3 md:px-5 md:py-4 text-left hover:border-accent/40 transition-colors"
+            className="lift press flex flex-col md:flex-row md:items-center gap-2 md:gap-3 bg-bg-card border border-border rounded-2xl p-3 md:px-5 md:py-4 text-left hover:border-accent/40"
           >
             <span className="w-9 h-9 md:w-11 md:h-11 rounded-xl bg-accent-bg text-accent flex items-center justify-center flex-shrink-0">
               <c.icon size={20} />
             </span>
             <span className="min-w-0">
-              <span className="block text-lg md:text-xl font-extrabold tabular leading-tight">{c.value}</span>
+              <span className="block text-lg md:text-xl font-extrabold tabular leading-tight"><CountUp value={c.value} /></span>
               <span className="block text-xs md:text-sm text-text-secondary truncate">{c.label}</span>
             </span>
           </button>
@@ -802,7 +803,7 @@ export const AdminDashboard = () => {
       {activeTab === 'debt' && (
         <Card className="shadow-sm border-border bg-bg-card overflow-hidden">
           <CardContent className="p-0">
-            <div className="md:hidden divide-y divide-border">
+            <div className="stagger md:hidden divide-y divide-border">
               {groupedDebtors.length === 0 && <div className="py-10 text-center text-text-muted">Qarzdorlar yo'q</div>}
               {groupedDebtors.slice((currentPage - 1) * 10, currentPage * 10).map((group) => {
                 const isExpanded = expandedGroups.includes(group.id);

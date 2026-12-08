@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { IconLogout, IconSettings } from '@tabler/icons-react';
 import { useAuthStore } from '../../store/authStore';
 import { cn } from '../ui/Button';
@@ -33,15 +34,26 @@ export const Sidebar = () => {
                 to={item.path}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center gap-3 min-h-[44px] px-3 rounded-[10px] text-sm transition-colors',
+                    'relative flex items-center gap-3 min-h-[44px] px-3 rounded-[10px] text-sm transition-colors',
                     isActive
-                      ? 'bg-accent-bg text-accent font-semibold'
+                      ? 'text-accent font-semibold'
                       : 'text-text-secondary font-medium hover:bg-bg-hover hover:text-text-primary'
                   )
                 }
               >
-                <item.icon size={20} stroke={1.8} className="flex-shrink-0" />
-                <span className="truncate">{item.label}</span>
+                {({ isActive }) => (
+                  <>
+                    {isActive && (
+                      <motion.span
+                        layoutId="sidebar-active"
+                        className="absolute inset-0 rounded-[10px] bg-accent-bg"
+                        transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+                      />
+                    )}
+                    <item.icon size={20} stroke={1.8} className="relative flex-shrink-0" />
+                    <span className="relative truncate">{item.label}</span>
+                  </>
+                )}
               </NavLink>
             </li>
           ))}

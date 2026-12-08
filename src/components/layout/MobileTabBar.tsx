@@ -1,10 +1,27 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { IconDots, IconChevronRight, IconLogout, IconMoon, IconUserCircle } from '@tabler/icons-react';
 import { useAuthStore } from '../../store/authStore';
 import { cn } from '../ui/Button';
 import { ProfileSettingsModal } from '../ui/ProfileSettingsModal';
 import { NAV, ROLE_LABEL, initials } from './navConfig';
+
+/** Faol tab ikonkasi ortidagi tabletka: tablar orasida silliq siljiydi */
+const TabIcon = ({ active, children }: { active: boolean; children: React.ReactNode }) => (
+  <span className="relative w-14 h-8 flex items-center justify-center">
+    {active && (
+      <motion.span
+        layoutId="tabbar-pill"
+        className="absolute inset-0 rounded-full bg-accent-bg"
+        transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+      />
+    )}
+    <motion.span className="relative" animate={{ scale: active ? 1.06 : 1 }} transition={{ type: 'spring', stiffness: 500, damping: 25 }}>
+      {children}
+    </motion.span>
+  </span>
+);
 
 /** Telefon uchun pastki menyu (md dan kichik ekranlarda). */
 export const MobileTabBar = () => {
@@ -29,7 +46,7 @@ export const MobileTabBar = () => {
 
   const tabClass = (active: boolean) =>
     cn(
-      'flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold rounded-xl',
+      'press flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold rounded-xl',
       active ? 'text-accent' : 'text-text-muted'
     );
 
@@ -42,21 +59,47 @@ export const MobileTabBar = () => {
         <div className="flex h-[64px] px-1">
           {tabs.map((item) => (
             <NavLink key={item.path} to={item.path} className={({ isActive }) => tabClass(isActive)}>
-              <item.icon size={24} stroke={1.8} />
-              <span className="truncate max-w-full px-1">{item.short ?? item.label}</span>
+              {({ isActive }) => (
+                <>
+                  <TabIcon active={isActive}><item.icon size={24} stroke={isActive ? 2.1 : 1.8} /></TabIcon>
+                  <span className="truncate max-w-full px-1">{item.short ?? item.label}</span>
+                </>
+              )}
             </NavLink>
           ))}
           <button type="button" onClick={() => setMoreOpen(true)} className={tabClass(restActive || moreOpen)} aria-haspopup="dialog">
-            <IconDots size={24} stroke={1.8} />
+            <TabIcon active={restActive}><IconDots size={24} stroke={1.8} /></TabIcon>
             <span>Ko'proq</span>
           </button>
         </div>
       </nav>
 
+      <AnimatePresence>
       {moreOpen && (
         <div className="md:hidden fixed inset-0 z-50 flex flex-col justify-end">
-          <button type="button" aria-label="Yopish" className="flex-1 bg-slate-900/45" onClick={() => setMoreOpen(false)} />
-          <div role="dialog" aria-label="Ko'proq" className="bg-bg-base rounded-t-3xl px-4 pt-2 pb-6 pb-safe flex flex-col gap-3 max-h-[85vh] overflow-y-auto animate-slide-up">
+          <motion.button
+            type="button"
+            aria-label="Yopish"
+            className="absolute inset-0 bg-slate-900/45"
+            onClick={() => setMoreOpen(false)}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+          />
+          <motion.div
+            role="dialog"
+            aria-label="Ko'proq"
+            className="relative bg-bg-base rounded-t-3xl px-4 pt-2 pb-6 pb-safe flex flex-col gap-3 max-h-[85vh] overflow-y-auto"
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={{ type: 'spring', damping: 32, stiffness: 360 }}
+            drag="y"
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.6 }}
+            onDragEnd={(_, info) => { if (info.offset.y > 90 || info.velocity.y > 500) setMoreOpen(false); }}
+          >
             <div className="w-10 h-1.5 rounded-full bg-border mx-auto my-1.5" />
             <div className="bg-bg-card rounded-2xl p-4 flex items-center gap-3">
               <span className="w-12 h-12 rounded-full bg-accent-bg text-accent font-bold flex items-center justify-center">{initials(user?.name)}</span>
@@ -68,7 +111,7 @@ export const MobileTabBar = () => {
             {rest.length > 0 && <ul className="bg-bg-card rounded-2xl overflow-hidden">
               {rest.map((item) => (
                 <li key={item.path} className="border-b border-border last:border-0">
-                  <NavLink to={item.path} className="flex items-center gap-3.5 min-h-[56px] px-4">
+                  <NavLink to={item.path} className="press flex items-center gap-3.5 min-h-[56px] px-4 active:bg-bg-hover">
                     <span className="w-9 h-9 rounded-[10px] bg-accent-bg text-accent flex items-center justify-center">
                       <item.icon size={20} stroke={1.8} />
                     </span>
@@ -93,9 +136,10 @@ export const MobileTabBar = () => {
             <button type="button" onClick={logout} className="min-h-[52px] rounded-2xl bg-bg-card text-danger font-semibold flex items-center justify-center gap-2">
               <IconLogout size={20} /> Tizimdan chiqish
             </button>
-          </div>
+          </motion.div>
         </div>
       )}
+      </AnimatePresence>
 
       <ProfileSettingsModal isOpen={profileOpen} onClose={() => setProfileOpen(false)} />
     </>
