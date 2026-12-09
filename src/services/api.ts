@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { Student, Group, Payment, User, ActivityLog, CashReport, Branch, Attendance, InstructorPayment } from '../types';
 
-const API_URL = import.meta.env.PROD ? 'https://api.avtodream.uz/api' : 'http://localhost:5000/api';
+const API_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? 'https://api.avtodream.uz/api' : 'http://localhost:5000/api');
 
 const apiInstance = axios.create({
   baseURL: API_URL

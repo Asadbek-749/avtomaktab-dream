@@ -39,12 +39,6 @@ router.post('/', authorize('superadmin', 'admin'), async (req, res) => {
     const paymentAmount = body.amount;
     const paymentMethod = body.method || 'naqd';
     
-    const paymentDate = new Date(date);
-    const startOfDay = new Date(paymentDate);
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date(paymentDate);
-    endOfDay.setHours(23, 59, 59, 999);
-
     const result = await prisma.$transaction(async (tx) => {
       // 1. Create Payment
       const payment = await tx.payment.create({
@@ -69,41 +63,9 @@ router.post('/', authorize('superadmin', 'admin'), async (req, res) => {
         }
       });
 
-      // 3. Find or Create CashReport for today
-      let cashReport = await tx.cashReport.findFirst({
-        where: {
-          branchId,
-          date: {
-            gte: startOfDay,
-            lte: endOfDay
-          },
-          status: 'pending'
-        }
-      });
-
-      if (!cashReport) {
-        cashReport = await tx.cashReport.create({
-          data: {
-            date: new Date(),
-            totalAmount: paymentAmount,
-            cashAmount: paymentMethod === 'naqd' ? paymentAmount : 0,
-            cardAmount: paymentMethod === 'karta' ? paymentAmount : 0,
-            bankAmount: paymentMethod === 'hisob' ? paymentAmount : 0,
-            branchId,
-            addedBy
-          }
-        });
-      } else {
-        await tx.cashReport.update({
-          where: { id: cashReport.id },
-          data: {
-            totalAmount: { increment: paymentAmount },
-            cashAmount: paymentMethod === 'naqd' ? { increment: paymentAmount } : undefined,
-            cardAmount: paymentMethod === 'karta' ? { increment: paymentAmount } : undefined,
-            bankAmount: paymentMethod === 'hisob' ? { increment: paymentAmount } : undefined,
-          }
-        });
-      }
+      // Kassa hisoboti bu yerda yaratilmaydi: to'lov admin "Kassani yopish"
+      // bosgunicha ochiq (cashReportId = null) turadi. Avval har to'lovda kunlik
+      // hisobot ham yaratilardi va yopilganda tushum ikki marta sanalardi.
 
       return payment;
     });
@@ -128,6 +90,14 @@ router.delete('/:id', authorize('superadmin', 'admin'), async (req, res) => {
     }
     if (!canAccessBranch(user, payment.branchId)) return forbid(res);
 
+    const report = payment.cashReportId
+      ? await prisma.cashReport.findUnique({ where: { id: payment.cashReportId } })
+      : null;
+    // Superadmin tasdiqlagan kassadagi to'lovni admin o'chira olmaydi
+    if (report && report.status === 'approved' && user.role !== 'superadmin') {
+      return res.status(400).json({ message: "Bu to'lov tasdiqlangan kassa hisobotida. O'chirish uchun superadminga murojaat qiling." });
+    }
+
     await prisma.$transaction(async (tx) => {
       // 1. Delete payment
       await tx.payment.delete({ where: { id: paymentId } });
@@ -140,24 +110,10 @@ router.delete('/:id', authorize('superadmin', 'admin'), async (req, res) => {
         }
       });
 
-      // 3. Decrement from CashReport if it's today's pending
-      const paymentDate = new Date(payment.date);
-      const startOfDay = new Date(paymentDate);
-      startOfDay.setHours(0, 0, 0, 0);
-      const endOfDay = new Date(paymentDate);
-      endOfDay.setHours(23, 59, 59, 999);
-
-      const cashReport = await tx.cashReport.findFirst({
-        where: {
-          branchId: payment.branchId,
-          date: { gte: startOfDay, lte: endOfDay },
-          status: 'pending'
-        }
-      });
-
-      if (cashReport) {
+      // 3. To'lov qaysi kassa hisobotiga kirgan bo'lsa, o'shani kamaytiramiz
+      if (report) {
         await tx.cashReport.update({
-          where: { id: cashReport.id },
+          where: { id: report.id },
           data: {
             totalAmount: { decrement: payment.amount },
             cashAmount: payment.method === 'naqd' ? { decrement: payment.amount } : undefined,

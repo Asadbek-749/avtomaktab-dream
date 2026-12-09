@@ -10,7 +10,7 @@ const router = express.Router();
 router.use(protect);
 
 const SAFE_SELECT = {
-  id: true, name: true, login: true, phone: true, role: true, branchId: true, isActive: true,
+  id: true, name: true, login: true, phone: true, role: true, branchId: true, isActive: true, isDeleted: true,
   carModel: true, carNumber: true, transmission: true, studentPrice: true,
   createdAt: true, updatedAt: true,
 } as const;
@@ -214,7 +214,8 @@ router.delete('/:id/hard', authorize('superadmin'), async (req: any, res: any) =
     res.json({ message: 'User permanently removed' });
   } catch (error: any) {
     console.error('HARD DELETE USER ERROR:', error);
-    if (error?.code === 'P2003') {
+    const msg = String(error?.message || '');
+    if (error?.code === 'P2003' || msg.includes('23001') || msg.includes('23503') || msg.includes('RESTRICT')) {
       return res.status(400).json({ message: "Ushbu xodimga tegishli ba'zi ma'lumotlar o'chib ketishidan himoyalangan (masalan, o'quvchilar yoki to'lovlar yaratgan bo'lishi mumkin). Hard delete amalga oshmadi." });
     }
     res.status(500).json({ message: 'Server error' });

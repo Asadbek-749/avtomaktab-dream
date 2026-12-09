@@ -1,3 +1,4 @@
+import { UZ_MONTHS } from '../../utils/format';
 import React, { useEffect, useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Card, CardContent } from '../../components/ui/Card';
@@ -218,7 +219,7 @@ export const AdminDashboard = () => {
   });
 
   const displayEmployees = users.filter(u => {
-    if (u.role !== 'teacher' && u.role !== 'admin') return false;
+    if (!['admin', 'teacher', 'instructor'].includes(u.role) || u.isDeleted) return false;
     if (effectiveBranchId && u.branchId !== effectiveBranchId) return false;
     return true;
   });
@@ -335,7 +336,7 @@ export const AdminDashboard = () => {
     });
     return Object.values(months).map(m => ({
       ...m,
-      month: new Date(m.month + '-01').toLocaleString('uz-UZ', { month: 'short', year: 'numeric' })
+      month: `${UZ_MONTHS[Number(m.month.slice(5, 7)) - 1].slice(0, 3)} ${m.month.slice(2, 4)}`
     }));
   }, [displayPayments, displayExpenses]);
 
