@@ -1,24 +1,58 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
+import { z } from 'zod';
 import { prisma } from '../prisma';
 import { protect, authorize } from '../middleware/auth';
+import { ROLES, branchFilter, forbid, isSuper, notFound, optId, optStr, parseBody, str } from '../lib/guard';
 
 const router = express.Router();
 
 router.use(protect);
 
+const SAFE_SELECT = {
+  id: true, name: true, login: true, phone: true, role: true, branchId: true, isActive: true,
+  carModel: true, carNumber: true, transmission: true, studentPrice: true,
+  createdAt: true, updatedAt: true,
+} as const;
+
+const loginStr = z.string().trim().min(3).max(50).regex(/^\S+$/, "Loginda bo'sh joy bo'lmasligi kerak");
+const password = z.string().min(6, "Parol kamida 6 belgi bo'lishi kerak").max(200);
+const priceOpt = z.preprocess(v => (v === '' ? null : v), z.coerce.number().finite().min(0).max(1e10).nullable().optional());
+
+const createSchema = z.object({
+  name: str(120).min(1),
+  login: loginStr,
+  phone: str(30),
+  role: z.enum(ROLES),
+  branchId: optId,
+  password,
+  carModel: optStr(80),
+  carNumber: optStr(30),
+  transmission: optStr(20),
+  studentPrice: priceOpt,
+});
+
+const updateSchema = z.object({
+  name: str(120).min(1).optional(),
+  login: loginStr.optional(),
+  phone: str(30).optional(),
+  role: z.enum(ROLES).optional(),
+  branchId: optId,
+  password: z.preprocess(v => (v === '' ? undefined : v), password.optional()),
+  currentPassword: z.string().max(200).optional(),
+  isActive: z.boolean().optional(),
+  isDeleted: z.boolean().optional(),
+  carModel: optStr(80),
+  carNumber: optStr(30),
+  transmission: optStr(20),
+  studentPrice: priceOpt,
+});
+
+const isPrivileged = (role?: string) => role === 'superadmin' || role === 'admin';
+
 router.get('/', async (req: any, res: any) => {
   try {
-    const user = req.user;
-    const whereClause = user.role === 'superadmin' ? {} : { branchId: user.branchId };
-    const users = await prisma.user.findMany({
-      where: whereClause,
-      select: {
-        id: true, name: true, login: true, phone: true, role: true, branchId: true, isActive: true, 
-        carModel: true, carNumber: true, transmission: true, studentPrice: true,
-        createdAt: true, updatedAt: true
-      }
-    });
+    const users = await prisma.user.findMany({ where: branchFilter(req.user), select: SAFE_SELECT });
     res.json(users);
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
@@ -27,37 +61,39 @@ router.get('/', async (req: any, res: any) => {
 
 router.post('/', authorize('superadmin', 'admin'), async (req: any, res: any) => {
   try {
-    const { name, login, phone, role, branchId, password, carModel, carNumber, transmission, studentPrice } = req.body;
-    
-    const currentUser = req.user;
-    
-    // Admin checking
-    if (currentUser.role === 'admin') {
-      if (role === 'superadmin' || role === 'admin') {
+    const body = parseBody(createSchema, req.body, res);
+    if (!body) return;
+    const me = req.user;
+
+    let branchId = body.branchId || null;
+    if (!isSuper(me)) {
+      if (isPrivileged(body.role)) {
         return res.status(403).json({ message: 'Admins cannot create superadmins or other admins' });
       }
-      if (branchId !== currentUser.branchId) {
+      if (branchId && branchId !== me.branchId) {
         return res.status(403).json({ message: 'Admins can only create users in their own branch' });
       }
+      branchId = me.branchId || null;
+    }
+    if (body.role !== 'superadmin' && !branchId) {
+      return res.status(400).json({ message: 'Filial tanlanishi shart' });
+    }
+    if (body.role === 'superadmin') branchId = null;
+    if (branchId && !(await prisma.branch.findUnique({ where: { id: branchId } }))) {
+      return res.status(400).json({ message: 'Filial topilmadi' });
     }
 
-    const exists = await prisma.user.findUnique({ where: { login } });
+    const exists = await prisma.user.findUnique({ where: { login: body.login } });
     if (exists) return res.status(400).json({ message: 'Login already exists' });
 
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(password, salt);
-
+    const passwordHash = await bcrypt.hash(body.password, 10);
     const user = await prisma.user.create({
       data: {
-        name, login, phone, role, branchId: branchId || null, passwordHash, isActive: true,
-        carModel, carNumber, transmission,
-        studentPrice: studentPrice ? parseFloat(studentPrice) : 200000
+        name: body.name, login: body.login, phone: body.phone, role: body.role, branchId, passwordHash, isActive: true,
+        carModel: body.carModel ?? null, carNumber: body.carNumber ?? null, transmission: body.transmission ?? null,
+        studentPrice: body.studentPrice ?? 200000,
       },
-      select: {
-        id: true, name: true, login: true, phone: true, role: true, branchId: true, isActive: true, 
-        carModel: true, carNumber: true, transmission: true, studentPrice: true,
-        createdAt: true, updatedAt: true
-      }
+      select: SAFE_SELECT,
     });
 
     res.status(201).json(user);
@@ -66,73 +102,74 @@ router.post('/', authorize('superadmin', 'admin'), async (req: any, res: any) =>
   }
 });
 
-router.put('/:id', authorize('superadmin', 'admin'), async (req: any, res: any) => {
+router.put('/:id', async (req: any, res: any) => {
   try {
-    const { name, login, phone, role, branchId, password, isActive, carModel, carNumber, transmission, studentPrice, isDeleted } = req.body;
-    
-    const currentUser = req.user;
+    const body = parseBody(updateSchema, req.body, res);
+    if (!body) return;
+    const me = req.user;
 
-    // Fetch existing user to check permissions
-    const existingUser = await prisma.user.findUnique({ where: { id: req.params.id as string } });
-    if (!existingUser) {
-      return res.status(404).json({ message: 'User not found' });
+    const existing = await prisma.user.findUnique({ where: { id: String(req.params.id) } });
+    if (!existing) return res.status(404).json({ message: 'User not found' });
+
+    const isSelf = me.id === existing.id;
+    const superMe = isSuper(me);
+
+    // O'qituvchi va instruktor faqat o'z profilini (ism, telefon, login, parol) tahrirlaydi
+    if (!isPrivileged(me.role)) {
+      if (!isSelf) return forbid(res);
+      for (const k of ['role', 'branchId', 'isActive', 'isDeleted', 'carModel', 'carNumber', 'transmission', 'studentPrice'] as const) {
+        delete (body as any)[k];
+      }
     }
 
-    const isSelfEdit = currentUser.id === existingUser.id;
-
-    if (currentUser.role === 'admin' && !isSelfEdit) {
-      if (existingUser.role === 'superadmin' || existingUser.role === 'admin') {
+    if (!superMe && !isSelf) {
+      if (isPrivileged(existing.role)) {
         return res.status(403).json({ message: 'Admins cannot edit superadmins or other admins' });
       }
-      if (existingUser.branchId !== currentUser.branchId) {
+      if (existing.branchId !== me.branchId) {
         return res.status(403).json({ message: 'You can only edit users in your own branch' });
       }
-      if (role === 'superadmin' || role === 'admin') {
+      if (body.role && isPrivileged(body.role)) {
         return res.status(403).json({ message: 'Admins cannot change role to superadmin or admin' });
       }
-      if (branchId && branchId !== currentUser.branchId) {
+      if (body.branchId && body.branchId !== me.branchId) {
         return res.status(403).json({ message: 'Admins cannot change branch assignment to another branch' });
       }
     }
-
-    const updateData: any = {};
-    if (name !== undefined) updateData.name = name;
-    if (login !== undefined) updateData.login = login;
-    if (phone !== undefined) updateData.phone = phone;
-    // Don't allow users to change their own role or branch directly, unless they are superadmin
-    if (role !== undefined && (!isSelfEdit || currentUser.role === 'superadmin')) updateData.role = role;
-    if (branchId !== undefined && (!isSelfEdit || currentUser.role === 'superadmin')) updateData.branchId = branchId || null;
-    if (isActive !== undefined && (!isSelfEdit || currentUser.role === 'superadmin')) updateData.isActive = isActive;
-    if (isDeleted !== undefined && currentUser.role === 'superadmin') updateData.isDeleted = isDeleted;
-    if (carModel !== undefined) updateData.carModel = carModel;
-    if (carNumber !== undefined) updateData.carNumber = carNumber;
-    if (transmission !== undefined) updateData.transmission = transmission;
-    if (studentPrice !== undefined) updateData.studentPrice = studentPrice ? parseFloat(studentPrice as string) : null;
-    
-    if (password) {
-      // If changing password, optionally require currentPassword
-      const { currentPassword } = req.body;
-      if (isSelfEdit && currentPassword) {
-         const isMatch = await bcrypt.compare(currentPassword, existingUser.passwordHash);
-         if (!isMatch) {
-            return res.status(400).json({ message: 'Eski parol noto\'g\'ri kiritildi' });
-         }
-      }
-      
-      const salt = await bcrypt.genSalt(10);
-      updateData.passwordHash = await bcrypt.hash(password, salt);
+    // Superadmin o'zining rolini tushirib, tizimni egasiz qoldirmasin
+    if (superMe && isSelf && body.role && body.role !== 'superadmin') {
+      return res.status(400).json({ message: "Superadmin o'z rolini o'zgartira olmaydi" });
     }
 
-    const user = await prisma.user.update({
-      where: { id: req.params.id as string },
-      data: updateData,
-      select: {
-        id: true, name: true, login: true, phone: true, role: true, branchId: true, isActive: true, 
-        carModel: true, carNumber: true, transmission: true, studentPrice: true,
-        createdAt: true, updatedAt: true
-      }
-    });
+    const data: any = {};
+    if (body.name !== undefined) data.name = body.name;
+    if (body.phone !== undefined) data.phone = body.phone;
+    if (body.login !== undefined && body.login !== existing.login) {
+      const taken = await prisma.user.findUnique({ where: { login: body.login } });
+      if (taken) return res.status(400).json({ message: 'Login already exists' });
+      data.login = body.login;
+    }
+    // O'z roli/filiali/holatini faqat superadmin o'zgartira oladi
+    if (body.role !== undefined && (!isSelf || superMe)) data.role = body.role;
+    if (body.branchId !== undefined && (!isSelf || superMe)) data.branchId = body.branchId || null;
+    if (body.isActive !== undefined && !isSelf) data.isActive = body.isActive;
+    if (body.isDeleted !== undefined && superMe && !isSelf) data.isDeleted = body.isDeleted;
+    if (body.carModel !== undefined) data.carModel = body.carModel;
+    if (body.carNumber !== undefined) data.carNumber = body.carNumber;
+    if (body.transmission !== undefined) data.transmission = body.transmission;
+    if (body.studentPrice !== undefined) data.studentPrice = body.studentPrice;
 
+    if (body.password) {
+      // O'z parolini almashtirganda eski parol majburiy
+      if (isSelf) {
+        if (!body.currentPassword || !(await bcrypt.compare(body.currentPassword, existing.passwordHash))) {
+          return res.status(400).json({ message: "Eski parol noto'g'ri kiritildi" });
+        }
+      }
+      data.passwordHash = await bcrypt.hash(body.password, 10);
+    }
+
+    const user = await prisma.user.update({ where: { id: existing.id }, data, select: SAFE_SELECT });
     res.json(user);
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
@@ -141,51 +178,46 @@ router.put('/:id', authorize('superadmin', 'admin'), async (req: any, res: any) 
 
 router.delete('/:id', authorize('superadmin', 'admin'), async (req: any, res: any) => {
   try {
-    const currentUser = req.user;
-    const existingUser = await prisma.user.findUnique({ where: { id: req.params.id as string } });
-    
-    if (!existingUser) {
-      return res.status(404).json({ message: 'User not found' });
-    }
+    const me = req.user;
+    const existing = await prisma.user.findUnique({ where: { id: String(req.params.id) } });
+    if (!existing) return res.status(404).json({ message: 'User not found' });
+    if (existing.id === me.id) return res.status(400).json({ message: "O'zingizni arxivlay olmaysiz" });
 
-    if (currentUser.role === 'admin') {
-      if (existingUser.role === 'superadmin' || existingUser.role === 'admin') {
+    if (!isSuper(me)) {
+      if (isPrivileged(existing.role)) {
         return res.status(403).json({ message: 'Admins cannot delete superadmins or other admins' });
       }
-      if (existingUser.branchId !== currentUser.branchId) {
+      if (existing.branchId !== me.branchId) {
         return res.status(403).json({ message: 'You can only delete users in your own branch' });
       }
+    } else if (existing.role === 'superadmin') {
+      return forbid(res);
     }
 
-    await prisma.user.update({
-      where: { id: req.params.id as string },
-      data: { isDeleted: true, isActive: false }
-    });
+    await prisma.user.update({ where: { id: existing.id }, data: { isDeleted: true, isActive: false } });
     res.json({ message: 'User archived (soft deleted)' });
-  } catch (error: any) {
-    console.error("SOFT DELETE USER ERROR:", error);
-    res.status(500).json({ message: error?.message || 'Server error' });
+  } catch (error) {
+    console.error('SOFT DELETE USER ERROR:', error);
+    res.status(500).json({ message: 'Server error' });
   }
 });
 
 router.delete('/:id/hard', authorize('superadmin'), async (req: any, res: any) => {
   try {
-    const existingUser = await prisma.user.findUnique({ where: { id: req.params.id as string } });
-    if (!existingUser) {
-      return res.status(404).json({ message: 'User not found' });
-    }
-    if (existingUser.role === 'superadmin') {
+    const existing = await prisma.user.findUnique({ where: { id: String(req.params.id) } });
+    if (!existing) return notFound(res, 'Xodim');
+    if (existing.role === 'superadmin') {
       return res.status(403).json({ message: 'Cannot hard delete a superadmin' });
     }
 
-    await prisma.user.delete({ where: { id: req.params.id as string } });
+    await prisma.user.delete({ where: { id: existing.id } });
     res.json({ message: 'User permanently removed' });
   } catch (error: any) {
-    console.error("HARD DELETE USER ERROR:", error);
-    if (error?.code === 'P2003' || (error?.message && (error.message.includes('23001') || error.message.includes('RESTRICT') || error.message.includes('внешнего ключа')))) {
+    console.error('HARD DELETE USER ERROR:', error);
+    if (error?.code === 'P2003') {
       return res.status(400).json({ message: "Ushbu xodimga tegishli ba'zi ma'lumotlar o'chib ketishidan himoyalangan (masalan, o'quvchilar yoki to'lovlar yaratgan bo'lishi mumkin). Hard delete amalga oshmadi." });
     }
-    res.status(500).json({ message: error?.message || 'Server error' });
+    res.status(500).json({ message: 'Server error' });
   }
 });
 

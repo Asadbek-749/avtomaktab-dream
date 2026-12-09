@@ -1,6 +1,7 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
+import { IconArchive, IconChevronRight, IconDownload, IconRestore, IconTrash, IconBuilding, IconUser } from '@tabler/icons-react';
 import { useStudentStore } from '../../../store/studentStore';
 import { useGroupStore } from '../../../store/groupStore';
 import { usePaymentStore } from '../../../store/paymentStore';
@@ -8,8 +9,18 @@ import { useExpenseStore } from '../../../store/expenseStore';
 import { useUserStore } from '../../../store/userStore';
 import { useBranchStore } from '../../../store/branchStore';
 import { useAuthStore } from '../../../store/authStore';
-import { Card, CardContent } from '../../../components/ui/Card';
-import { IconArchive, IconChevronRight } from '@tabler/icons-react';
+import { ConfirmModal } from '../../../components/ui/ConfirmModal';
+import { cn } from '../../../components/ui/Button';
+import { exportToExcel } from '../../../utils/exportExcel';
+import { compact, money, monthKey, monthTitle } from '../../../utils/format';
+
+type Tab = 'months' | 'groups' | 'deleted';
+
+const inMonth = (date: string | undefined, key: string) => {
+  if (!date) return false;
+  const d = new Date(date);
+  return !isNaN(d.getTime()) && monthKey(d) === key;
+};
 
 export const ArchivePage = () => {
   const navigate = useNavigate();
@@ -20,6 +31,7 @@ export const ArchivePage = () => {
   const { users, fetchUsers } = useUserStore();
   const { activeBranchId, branches, fetchBranches } = useBranchStore();
   const user = useAuthStore(state => state.user);
+  const [tab, setTab] = useState<Tab>('months');
 
   useEffect(() => {
     fetchStudents();
@@ -27,222 +39,326 @@ export const ArchivePage = () => {
     fetchPayments();
     fetchExpenses();
     fetchUsers();
-    if (user?.role === 'superadmin') {
-      fetchBranches();
-    }
-  }, [fetchStudents, fetchGroups, fetchPayments, fetchExpenses, fetchUsers, fetchBranches, user]);
+    fetchBranches();
+  }, [fetchStudents, fetchGroups, fetchPayments, fetchExpenses, fetchUsers, fetchBranches]);
 
   const displayBranchId = user?.role === 'superadmin' ? activeBranchId : user?.branchId;
+  const base = `/${user?.role}`;
 
-  // Guruhlash mantiqi: Yil-Oy bo'yicha
-  const monthlyData = useMemo(() => {
-    const dataMap = new Map<string, {
-      id: string,
-      title: string,
-      totalIncome: number,
-      totalExpense: number
-    }>();
+  const inScope = (branchId?: string) => {
+    if (displayBranchId) return branchId === displayBranchId;
+    const b = branches.find(x => x.id === branchId);
+    return b ? !b.isDeleted : true;
+  };
 
-    const isBranchActive = (branchId: string) => {
-      const branch = branches.find(b => b.id === branchId);
-      return branch ? !branch.isDeleted : false;
-    };
+  const closedGroups = useMemo(
+    () => groups
+      .filter(g => g.status === 'completed' && inScope(g.branchId))
+      .sort((a, b) => new Date(b.completedAt || 0).getTime() - new Date(a.completedAt || 0).getTime()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [groups, displayBranchId, branches]
+  );
 
-    // Generate months from COMPLETED groups, payments, expenses
-    const dates = [
-      ...groups.filter(g => g.status === 'completed' && g.completedAt && isBranchActive(g.branchId)).map(g => g.completedAt),
-      ...payments.filter(p => isBranchActive(p.branchId)).map(p => p.date),
-      ...expenses.filter(e => isBranchActive(e.branchId)).map(e => e.date)
-    ];
+  const months = useMemo(() => {
+    const p = payments.filter(x => inScope(x.branchId));
+    const e = expenses.filter(x => inScope(x.branchId));
+    const s = students.filter(x => inScope(x.branchId));
+    const current = monthKey(new Date());
 
-    dates.forEach(d => {
+    const keys = new Set<string>([current]);
+    [...p.map(x => x.date), ...e.map(x => x.date), ...closedGroups.map(g => g.completedAt)].forEach(d => {
       if (!d) return;
       const dt = new Date(d);
-      if (isNaN(dt.getTime())) return;
-      const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
-      
-      const uzbekMonths = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
-      const title = `${uzbekMonths[dt.getMonth()]} ${dt.getFullYear()}`;
-      
-      if (!dataMap.has(key)) {
-        dataMap.set(key, { id: key, title, totalIncome: 0, totalExpense: 0 });
-      }
+      if (!isNaN(dt.getTime())) keys.add(monthKey(dt));
     });
 
-    const months = Array.from(dataMap.values()).sort((a, b) => b.id.localeCompare(a.id));
-
-    months.forEach(month => {
-      const [yearStr, monthStr] = month.id.split('-');
-      const y = parseInt(yearStr);
-      const m = parseInt(monthStr) - 1;
-
-      month.totalIncome = payments.filter(p => {
-        if (!isBranchActive(p.branchId)) return false;
-        if (displayBranchId && p.branchId !== displayBranchId) return false;
-        const d = new Date(p.date);
-        return d.getFullYear() === y && d.getMonth() === m;
-      }).reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
-
-      month.totalExpense = expenses.filter(e => {
-        if (!isBranchActive(e.branchId)) return false;
-        if (displayBranchId && e.branchId !== displayBranchId) return false;
-        const d = new Date(e.date);
-        return d.getFullYear() === y && d.getMonth() === m;
-      }).reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
+    return Array.from(keys).sort((a, b) => b.localeCompare(a)).map(key => {
+      const inc = p.filter(x => inMonth(x.date, key)).reduce((sum, x) => sum + (Number(x.amount) || 0), 0);
+      const exp = e.filter(x => inMonth(x.date, key)).reduce((sum, x) => sum + (Number(x.amount) || 0), 0);
+      const closedIds = new Set(closedGroups.filter(g => inMonth(g.completedAt, key)).map(g => g.id));
+      return {
+        key,
+        title: monthTitle(key),
+        current: key === current,
+        inc,
+        exp,
+        net: inc - exp,
+        newStudents: s.filter(x => inMonth(x.createdAt, key)).length,
+        graduated: s.filter(x => closedIds.has(x.groupId)).length,
+      };
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payments, expenses, students, closedGroups, displayBranchId, branches]);
 
-    return months;
-  }, [groups, payments, expenses, users, students, displayBranchId, branches]);
+  const deletedBranches = branches.filter(b => b.isDeleted);
+  const deletedUsers = users.filter(u => u.isDeleted && (!displayBranchId || u.branchId === displayBranchId));
+  const deletedCount = (user?.role === 'superadmin' ? deletedBranches.length : 0) + deletedUsers.length;
 
-  const [activeTab, setActiveTab] = useState<'oylik' | 'ochirilgan'>('oylik');
+  const exportMonths = () => exportToExcel({
+    data: months.map(m => ({ ...m, inc: money(m.inc), exp: money(m.exp), net: money(m.net) })),
+    columns: [
+      { header: 'Oy', key: 'title' },
+      { header: 'Tushum', key: 'inc' },
+      { header: 'Xarajat', key: 'exp' },
+      { header: 'Sof foyda', key: 'net' },
+      { header: "Yangi o'quvchi", key: 'newStudents' },
+      { header: 'Bitirgan', key: 'graduated' },
+    ],
+    fileName: 'Arxiv_Oylik',
+    sheetName: 'Arxiv',
+  });
+
+  const tabs: { id: Tab; label: string; count?: number }[] = [
+    { id: 'months', label: 'Oylik hisobotlar' },
+    { id: 'groups', label: 'Yopilgan guruhlar', count: closedGroups.length },
+    { id: 'deleted', label: "O'chirilganlar", count: deletedCount },
+  ];
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="space-y-4 md:space-y-5">
+      <div className="flex items-start justify-between gap-3 rise">
         <div>
-          <h2 className="text-2xl font-bold text-text-primary">Arxiv</h2>
-          <p className="text-text-muted">Oyma-oy arxiv tarixi va o'chirilgan ma'lumotlar</p>
+          <h1 className="font-display text-[26px] md:text-[28px] font-extrabold text-text-primary tracking-tight leading-tight">Arxiv</h1>
+          <p className="text-sm md:text-[15px] text-text-secondary mt-1">
+            <span className="md:hidden">Oylar bo'yicha moliya va bitiruvchilar</span>
+            <span className="hidden md:inline">Yopilgan oylar, bitirgan guruhlar va o'chirilgan ma'lumotlar</span>
+          </p>
         </div>
+        <button
+          onClick={exportMonths}
+          aria-label="Yuklab olish"
+          className="press flex-none w-11 h-11 md:w-auto md:px-3.5 -mr-2 md:mr-0 rounded-xl md:rounded-[10px] md:border md:border-border md:bg-bg-card text-text-primary md:text-text-secondary hover:bg-bg-hover flex items-center justify-center gap-2 text-sm font-semibold"
+        >
+          <IconDownload size={20} /> <span className="hidden md:inline">Excel</span>
+        </button>
       </div>
 
-      <div className="bg-bg-card p-4 rounded-xl border border-border">
-        <div className="flex flex-wrap gap-2 bg-bg-base p-1 rounded-lg w-full sm:w-max">
-          <button 
-            onClick={() => setActiveTab('oylik')}
-            className={`flex-1 sm:flex-none px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'oylik' ? 'bg-accent text-white shadow-sm' : 'text-text-secondary hover:text-text-primary'}`}
-          >
-            Oylik Arxiv
-          </button>
-          <button 
-            onClick={() => setActiveTab('ochirilgan')}
-            className={`flex-1 sm:flex-none px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'ochirilgan' ? 'bg-accent text-white shadow-sm' : 'text-text-secondary hover:text-text-primary'}`}
-          >
-            O'chirilganlar
-          </button>
-        </div>
+      {/* Bo'limlar */}
+      <div role="tablist" className="flex gap-1 border-b border-border overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0">
+        {tabs.map(t => {
+          const on = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={on}
+              onClick={() => setTab(t.id)}
+              className={cn(
+                'relative h-12 px-3.5 text-sm whitespace-nowrap transition-colors',
+                on ? 'text-accent font-semibold' : 'text-text-secondary font-medium hover:text-text-primary'
+              )}
+            >
+              {t.label}{t.count !== undefined && <span className="ml-1 opacity-80">· {t.count}</span>}
+              {on && <motion.span layoutId="archive-tab" className="absolute left-0 right-0 -bottom-px h-0.5 bg-accent rounded-full" />}
+            </button>
+          );
+        })}
       </div>
 
-      {activeTab === 'oylik' && (
-        <div className="space-y-4">
-          {monthlyData.length === 0 ? (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12 text-text-muted">
-                <IconArchive size={48} className="opacity-20 mb-2" />
-                <p>Arxiv ma'lumotlari topilmadi</p>
-              </CardContent>
-            </Card>
-          ) : (
-            monthlyData.map(month => (
-              <Card key={month.id} className="overflow-hidden border-border bg-bg-card hover:border-accent/50 transition-colors">
-                <div 
-                  className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 cursor-pointer hover:bg-bg-hover/50 transition-colors group gap-4 sm:gap-0"
-                  onClick={() => navigate(`/${user?.role}/archive/${month.id}`)}
+      <div key={tab}>
+        {tab === 'months' && (
+          <>
+            {/* Mobil kartalar */}
+            <div className="md:hidden flex flex-col gap-3.5 stagger">
+              {months.map(m => (
+                <button
+                  key={m.key}
+                  onClick={() => navigate(`${base}/archive/${m.key}`)}
+                  className={cn(
+                    'press text-left bg-bg-card rounded-[18px] p-4 flex flex-col gap-3 border-[1.5px]',
+                    m.current ? 'border-accent' : 'border-transparent'
+                  )}
                 >
-                  <div className="flex items-center gap-3">
-                    <IconChevronRight size={20} className="text-text-muted group-hover:text-accent transition-colors" />
-                    <h3 className="text-lg font-semibold text-text-primary capitalize">{month.title}</h3>
+                  <div className="flex justify-between items-center">
+                    <strong className="font-display text-[17px] text-text-primary">{m.title}</strong>
+                    <span className={cn(
+                      'px-2.5 py-0.5 rounded-full text-xs font-semibold',
+                      m.current ? 'bg-accent/10 text-accent' : 'bg-bg-hover text-text-secondary'
+                    )}>{m.current ? 'Joriy oy' : 'Yopilgan'}</span>
                   </div>
-                  <div className="flex flex-col sm:flex-row gap-2 sm:gap-6 text-sm font-medium pl-8 sm:pl-0">
-                    <span className="text-emerald-600">Tushum: {month.totalIncome.toLocaleString()} UZS</span>
-                    <span className="text-rose-600">Xarajat: {month.totalExpense.toLocaleString()} UZS</span>
+                  <div className="flex justify-between items-end gap-2">
+                    <div>
+                      <div className="text-xs text-text-secondary">Sof foyda</div>
+                      <div className={cn('font-display text-[22px] font-extrabold', m.net < 0 ? 'text-danger' : 'text-text-primary')}>{compact(m.net)}</div>
+                    </div>
+                    <div className="text-right text-[13px] text-text-secondary leading-relaxed">
+                      <div>Tushum <strong className="text-text-primary">{compact(m.inc)}</strong></div>
+                      <div>Xarajat <strong className="text-text-primary">{compact(m.exp)}</strong></div>
+                    </div>
                   </div>
-                </div>
-              </Card>
-            ))
-          )}
-        </div>
-      )}
+                  <div className="flex gap-4 text-[13px] text-text-secondary pt-2.5 border-t border-border/60">
+                    <span>Yangi <strong className="text-text-primary">{m.newStudents}</strong></span>
+                    <span>Bitirdi <strong className="text-text-primary">{m.graduated}</strong></span>
+                  </div>
+                </button>
+              ))}
+            </div>
 
-      {activeTab === 'ochirilgan' && (
-        <DeletedItemsSection />
-      )}
-    </motion.div>
+            {/* Desktop jadval */}
+            <section className="hidden md:block bg-bg-card border border-border rounded-2xl overflow-hidden rise">
+              <div className="overflow-x-auto overflow-y-hidden">
+                <table className="w-full min-w-[820px] border-collapse text-sm">
+                  <thead>
+                    <tr className="bg-bg-hover text-text-secondary text-[13px]">
+                      <th className="px-5 py-3 text-left font-semibold">Oy</th>
+                      <th className="px-3 py-3 text-right font-semibold">Tushum</th>
+                      <th className="px-3 py-3 text-right font-semibold">Xarajat</th>
+                      <th className="px-3 py-3 text-right font-semibold">Sof foyda</th>
+                      <th className="px-3 py-3 text-right font-semibold">Yangi o'quvchi</th>
+                      <th className="px-3 py-3 text-right font-semibold">Bitirgan</th>
+                      <th className="px-5 py-3 text-right font-semibold">Hisobot</th>
+                    </tr>
+                  </thead>
+                  <tbody className="stagger">
+                    {months.map(m => (
+                      <tr key={m.key} className="border-t border-border/60 hover:bg-bg-hover/60 transition-colors">
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-text-primary">{m.title}</span>
+                            {m.current && <span className="px-2 py-0.5 rounded-full bg-accent/10 text-accent text-xs font-semibold">Joriy oy</span>}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3.5 text-right tabular-nums text-success font-semibold">{money(m.inc)}</td>
+                        <td className="px-3 py-3.5 text-right tabular-nums text-danger">{money(m.exp)}</td>
+                        <td className={cn('px-3 py-3.5 text-right tabular-nums font-bold', m.net < 0 ? 'text-danger' : 'text-text-primary')}>{money(m.net)}</td>
+                        <td className="px-3 py-3.5 text-right text-text-primary">{m.newStudents}</td>
+                        <td className="px-3 py-3.5 text-right text-text-primary">{m.graduated}</td>
+                        <td className="px-5 py-3.5 text-right">
+                          <button
+                            onClick={() => navigate(`${base}/archive/${m.key}`)}
+                            className="press h-9 px-3 rounded-lg border border-border text-[13px] font-semibold text-text-secondary hover:bg-bg-hover inline-flex items-center gap-1"
+                          >
+                            Ochish <IconChevronRight size={16} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
+        )}
+
+        {tab === 'groups' && (
+          closedGroups.length === 0 ? (
+            <Empty text="Hali yopilgan guruhlar yo'q" />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-4 stagger">
+              {closedGroups.map(g => {
+                const count = students.filter(s => s.groupId === g.id).length;
+                const teacher = users.find(u => u.id === g.teacherId);
+                return (
+                  <button
+                    key={g.id}
+                    onClick={() => navigate(`${base}/groups/${g.id}`)}
+                    className="press lift text-left bg-bg-card border border-border rounded-2xl p-4 flex flex-col gap-3"
+                  >
+                    <div className="flex justify-between items-start gap-2">
+                      <div className="min-w-0">
+                        <div className="font-display font-bold text-[17px] text-text-primary truncate">{g.name}</div>
+                        <div className="text-[13px] text-text-secondary truncate">{teacher?.name || "O'qituvchi yo'q"}</div>
+                      </div>
+                      <span className="flex-none px-2.5 py-0.5 rounded-full bg-success/10 text-success text-xs font-semibold">Tugatilgan</span>
+                    </div>
+                    <div className="flex gap-4 text-[13px] text-text-secondary pt-2.5 border-t border-border/60">
+                      <span>Bitirdi <strong className="text-text-primary">{count}</strong></span>
+                      {g.completedAt && <span>Yopilgan <strong className="text-text-primary">{new Date(g.completedAt).toLocaleDateString('ru-RU')}</strong></span>}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )
+        )}
+
+        {tab === 'deleted' && <DeletedItems showBranches={user?.role === 'superadmin'} deletedUsers={deletedUsers} />}
+      </div>
+    </div>
   );
 };
 
-const DeletedItemsSection = () => {
+const Empty = ({ text }: { text: string }) => (
+  <div className="bg-bg-card border border-border rounded-2xl py-14 flex flex-col items-center text-text-muted pop">
+    <IconArchive size={44} stroke={1.5} className="opacity-40 mb-3" />
+    <p className="font-medium">{text}</p>
+  </div>
+);
+
+type Pending = { kind: 'restore' | 'delete'; target: 'branch' | 'user'; id: string; name: string } | null;
+
+const DeletedItems = ({ showBranches, deletedUsers }: { showBranches: boolean; deletedUsers: ReturnType<typeof useUserStore.getState>['users'] }) => {
   const { branches, updateBranch, hardDeleteBranch } = useBranchStore();
-  const { users, updateUser, hardDeleteUser } = useUserStore();
-  const deletedBranches = branches.filter(b => b.isDeleted);
-  const deletedUsers = users.filter(u => u.isDeleted);
+  const { updateUser, hardDeleteUser } = useUserStore();
+  const [pending, setPending] = useState<Pending>(null);
+  const deletedBranches = showBranches ? branches.filter(b => b.isDeleted) : [];
 
-  const handleRestoreBranch = async (id: string) => {
-    if (confirm("Ushbu filialni qayta tiklamoqchimisiz?")) {
-      await updateBranch(id, { isDeleted: false });
+  const confirm = async () => {
+    if (!pending) return;
+    const { kind, target, id } = pending;
+    setPending(null);
+    if (target === 'branch') {
+      if (kind === 'restore') await updateBranch(id, { isDeleted: false });
+      else await hardDeleteBranch(id);
+    } else {
+      if (kind === 'restore') await updateUser(id, { isDeleted: false, isActive: true });
+      else await hardDeleteUser(id);
     }
   };
 
-  const handleRestoreUser = async (id: string) => {
-    if (confirm("Ushbu xodimni qayta tiklamoqchimisiz?")) {
-      await updateUser(id, { isDeleted: false, isActive: true });
-    }
-  };
+  const message = !pending ? '' :
+    pending.kind === 'restore'
+      ? `«${pending.name}» qayta tiklansinmi?`
+      : pending.target === 'branch'
+        ? `«${pending.name}» filiali butunlay o'chiriladi. Unga tegishli guruhlar, to'lovlar, xarajatlar va o'quvchilar ham yo'q qilinadi. Bu amalni qaytarib bo'lmaydi!`
+        : `«${pending.name}» butunlay o'chiriladi. Bu amalni qaytarib bo'lmaydi!`;
 
-  const handleHardDeleteBranch = async (id: string) => {
-    if (confirm("DIQQAT! Ushbu filialni butunlay o'chirmoqchimisiz? Barcha arxivdagi guruhlar, to'lovlar, xarajatlar va o'quvchilar qo'shilib yo'q qilinadi! Bu amalni qaytarib bo'lmaydi!")) {
-      await hardDeleteBranch(id);
-    }
-  };
+  if (deletedBranches.length === 0 && deletedUsers.length === 0) return <Empty text="O'chirilgan ma'lumotlar yo'q" />;
 
-  const handleHardDeleteUser = async (id: string) => {
-    if (confirm("DIQQAT! Ushbu xodimni butunlay o'chirmoqchimisiz? Bu amalni qaytarib bo'lmaydi!")) {
-      await hardDeleteUser(id);
-    }
-  };
+  const Row = ({ icon, title, sub, target, id }: { icon: React.ReactNode; title: string; sub?: string; target: 'branch' | 'user'; id: string }) => (
+    <li className="flex items-center gap-3 py-3 border-b border-border/60 last:border-b-0">
+      <div className="w-10 h-10 rounded-xl bg-bg-hover text-text-secondary flex items-center justify-center flex-none">{icon}</div>
+      <div className="flex-1 min-w-0">
+        <div className="font-semibold text-text-primary truncate">{title}</div>
+        {sub && <div className="text-[13px] text-text-secondary truncate">{sub}</div>}
+      </div>
+      <button
+        onClick={() => setPending({ kind: 'restore', target, id, name: title })}
+        aria-label="Tiklash"
+        className="press h-11 w-11 md:w-auto md:px-3 rounded-xl text-accent hover:bg-accent/10 flex items-center justify-center gap-1.5 text-sm font-semibold"
+      >
+        <IconRestore size={19} /><span className="hidden md:inline">Tiklash</span>
+      </button>
+      <button
+        onClick={() => setPending({ kind: 'delete', target, id, name: title })}
+        aria-label="Butunlay o'chirish"
+        className="press h-11 w-11 md:w-auto md:px-3 rounded-xl text-danger hover:bg-danger/10 flex items-center justify-center gap-1.5 text-sm font-semibold"
+      >
+        <IconTrash size={19} /><span className="hidden md:inline">O'chirish</span>
+      </button>
+    </li>
+  );
 
-  if (deletedBranches.length === 0 && deletedUsers.length === 0) {
-    return (
-      <Card>
-        <CardContent className="flex flex-col items-center justify-center py-12 text-text-muted">
-          <p>O'chirilgan ma'lumotlar yo'q</p>
-        </CardContent>
-      </Card>
-    );
-  }
+  const ROLE: Record<string, string> = { admin: 'Admin', teacher: "O'qituvchi", instructor: 'Instruktor', superadmin: 'Superadmin' };
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      {deletedBranches.length > 0 && (
-          <Card className="border-border">
-            <CardContent className="p-4">
-              <h4 className="font-semibold text-text-primary mb-3">Filiallar</h4>
-              <div className="space-y-2">
-                {deletedBranches.map(b => (
-                  <div key={b.id} className="flex justify-between items-center bg-bg-base p-2 rounded">
-                    <span className="text-sm font-medium">{b.name}</span>
-                    <div className="flex gap-2">
-                      <button onClick={() => handleRestoreBranch(b.id)} className="text-xs text-blue-500 hover:underline">Tiklash</button>
-                      <button onClick={() => handleHardDeleteBranch(b.id)} className="text-xs text-rose-500 hover:underline font-bold">🗑 Butunlay o'chirish</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+    <>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 stagger">
+        {deletedBranches.length > 0 && (
+          <section className="bg-bg-card border border-border rounded-2xl px-4 py-2">
+            <h4 className="font-semibold text-text-primary pt-2 pb-1">Filiallar</h4>
+            <ul>{deletedBranches.map(b => <Row key={b.id} icon={<IconBuilding size={20} />} title={b.name} target="branch" id={b.id} />)}</ul>
+          </section>
         )}
-        
         {deletedUsers.length > 0 && (
-          <Card className="border-border">
-            <CardContent className="p-4">
-              <h4 className="font-semibold text-text-primary mb-3">Xodimlar</h4>
-              <div className="space-y-2">
-                {deletedUsers.map(u => (
-                  <div key={u.id} className="flex justify-between items-center bg-bg-base p-2 rounded">
-                    <div className="flex flex-col">
-                      <span className="text-sm font-medium">{u.name}</span>
-                      <span className="text-xs text-text-muted">{u.role} - {u.phone}</span>
-                    </div>
-                    <div className="flex gap-2">
-                      <button onClick={() => handleRestoreUser(u.id)} className="text-xs text-blue-500 hover:underline">Tiklash</button>
-                      <button onClick={() => handleHardDeleteUser(u.id)} className="text-xs text-rose-500 hover:underline font-bold">🗑 Butunlay o'chirish</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          <section className="bg-bg-card border border-border rounded-2xl px-4 py-2">
+            <h4 className="font-semibold text-text-primary pt-2 pb-1">Xodimlar</h4>
+            <ul>{deletedUsers.map(u => <Row key={u.id} icon={<IconUser size={20} />} title={u.name} sub={`${ROLE[u.role] || u.role}${u.phone ? ' · ' + u.phone : ''}`} target="user" id={u.id} />)}</ul>
+          </section>
         )}
       </div>
+      <ConfirmModal isOpen={!!pending} message={message} onClose={() => setPending(null)} onConfirm={confirm} />
+    </>
   );
 };
 

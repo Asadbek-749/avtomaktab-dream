@@ -1,6 +1,16 @@
 import express from 'express';
 import { prisma } from '../prisma';
 import { protect, authorize } from '../middleware/auth';
+import { z } from 'zod';
+import { branchFilter, canAccessBranch, dateLike, forbid, optId, optStr, parseBody, posMoney, resolveBranch } from '../lib/guard';
+
+const expenseSchema = z.object({
+  amount: posMoney,
+  category: z.string().trim().min(1).max(40),
+  date: dateLike,
+  note: optStr(500),
+  branchId: optId,
+});
 
 const router = express.Router();
 
@@ -8,8 +18,7 @@ router.use(protect);
 
 router.get('/', authorize('superadmin', 'admin'), async (req: any, res: any) => {
   try {
-    const user = req.user;
-    const whereClause = user.role === 'superadmin' ? {} : { branchId: user.branchId };
+    const whereClause = branchFilter(req.user);
     
     const expenses = await prisma.expense.findMany({
       where: whereClause,
@@ -42,15 +51,18 @@ router.get('/', authorize('superadmin', 'admin'), async (req: any, res: any) => 
 
 router.post('/', authorize('superadmin', 'admin'), async (req, res) => {
   try {
-    const { amount, category, date, note, branchId } = req.body;
+    const body = parseBody(expenseSchema, req.body, res);
+    if (!body) return;
+    const branchId = resolveBranch((req as any).user, body.branchId);
+    if (!branchId) return res.status(400).json({ message: 'Filial tanlanishi shart' });
     const addedBy = (req as any).user.id;
-    
+
     const expense = await prisma.expense.create({
       data: {
-        amount: parseFloat(amount),
-        category,
-        date: new Date(date),
-        note,
+        amount: body.amount,
+        category: body.category,
+        date: new Date(body.date),
+        note: body.note ?? null,
         branchId,
         addedBy
       }
@@ -76,6 +88,7 @@ router.delete('/:id', authorize('superadmin', 'admin'), async (req, res) => {
       if (!instPayment) {
         return res.status(404).json({ message: 'Expense not found' });
       }
+      if (!canAccessBranch(user, instPayment.branchId)) return forbid(res);
 
       await prisma.$transaction(async (tx) => {
         await tx.instructorPayment.delete({ where: { id: expenseId } });
@@ -91,6 +104,8 @@ router.delete('/:id', authorize('superadmin', 'admin'), async (req, res) => {
       });
       return res.json({ message: 'Instructor payment deleted successfully' });
     }
+
+    if (!canAccessBranch(user, expense.branchId)) return forbid(res);
 
     await prisma.$transaction(async (tx) => {
       await tx.expense.delete({ where: { id: expenseId } });

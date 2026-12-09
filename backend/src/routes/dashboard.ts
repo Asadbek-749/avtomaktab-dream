@@ -1,16 +1,16 @@
 import express from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../prisma';
 import { protect, authorize } from '../middleware/auth';
+import { branchFilter } from '../lib/guard';
 
 const router = express.Router();
-const prisma = new PrismaClient();
 
 router.get('/', protect, authorize('superadmin', 'admin'), async (req, res) => {
   try {
     const user = (req as any).user;
     
     // Base conditions for filtering by branch if admin
-    const branchCondition = user.role === 'admin' ? { branchId: user.branchId } : {};
+    const branchCondition = branchFilter(user);
 
     // 1. Basic Counts
     const [students, teachers, groups, branches] = await Promise.all([

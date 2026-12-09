@@ -78,7 +78,13 @@ export const ProfileSettingsModal: React.FC<Props> = ({ isOpen, onClose }) => {
       };
 
       if (data.newPassword) {
+        if (!data.currentPassword) {
+          setErrorMsg("Yangi parol uchun eski parolni kiriting");
+          setLoading(false);
+          return;
+        }
         updateData.password = data.newPassword;
+        updateData.currentPassword = data.currentPassword;
       }
 
       await api.updateUser(user.id, updateData);

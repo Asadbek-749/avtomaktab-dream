@@ -1,6 +1,16 @@
 import express from 'express';
 import { prisma } from '../prisma';
 import { protect, authorize } from '../middleware/auth';
+import { z } from 'zod';
+import { branchFilter, canAccessBranch, dateLike, forbid, id, optStr, parseBody, posMoney } from '../lib/guard';
+
+const paymentSchema = z.object({
+  amount: posMoney,
+  date: dateLike,
+  note: optStr(500),
+  studentId: id,
+  method: z.enum(['naqd', 'karta', 'hisob']).optional(),
+});
 
 const router = express.Router();
 
@@ -8,9 +18,7 @@ router.use(protect);
 
 router.get('/', async (req: any, res: any) => {
   try {
-    const user = req.user;
-    const whereClause = user.role === 'superadmin' ? {} : { branchId: user.branchId };
-    const payments = await prisma.payment.findMany({ where: whereClause });
+    const payments = await prisma.payment.findMany({ where: branchFilter(req.user) });
     res.json(payments);
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
@@ -19,10 +27,17 @@ router.get('/', async (req: any, res: any) => {
 
 router.post('/', authorize('superadmin', 'admin'), async (req, res) => {
   try {
-    const { amount, date, note, studentId, branchId, method } = req.body;
+    const body = parseBody(paymentSchema, req.body, res);
+    if (!body) return;
+    const { date, note, studentId } = body;
+    // Filial body'dan emas, o'quvchining o'zidan olinadi
+    const student = await prisma.student.findUnique({ where: { id: studentId }, select: { branchId: true } });
+    if (!student) return res.status(404).json({ message: "O'quvchi topilmadi" });
+    if (!canAccessBranch((req as any).user, student.branchId)) return forbid(res);
+    const branchId = student.branchId;
     const addedBy = (req as any).user.id;
-    const paymentAmount = parseFloat(amount);
-    const paymentMethod = method || 'naqd';
+    const paymentAmount = body.amount;
+    const paymentMethod = body.method || 'naqd';
     
     const paymentDate = new Date(date);
     const startOfDay = new Date(paymentDate);
@@ -36,7 +51,7 @@ router.post('/', authorize('superadmin', 'admin'), async (req, res) => {
         data: {
           amount: paymentAmount,
           date: new Date(date),
-          note,
+          note: note ?? null,
           studentId,
           branchId,
           addedBy,
@@ -111,6 +126,7 @@ router.delete('/:id', authorize('superadmin', 'admin'), async (req, res) => {
     if (!payment) {
       return res.status(404).json({ message: 'Payment not found' });
     }
+    if (!canAccessBranch(user, payment.branchId)) return forbid(res);
 
     await prisma.$transaction(async (tx) => {
       // 1. Delete payment

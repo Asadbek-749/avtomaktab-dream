@@ -29,7 +29,7 @@ export const NAV: Record<string, NavItem[]> = {
   superadmin: [
     { key: 'dashboard', label: 'Umumiy hisobot', short: 'Hisobot', path: '/superadmin/dashboard', icon: IconLayoutDashboard, tab: true },
     { key: 'branches', label: 'Filiallar', path: '/superadmin/branches', icon: IconBuildingCommunity, tab: true },
-    { key: 'admins', label: 'Adminlar', path: '/superadmin/admins', icon: IconUserShield, tab: true },
+    { key: 'admins', label: 'Xodimlar', path: '/superadmin/admins', icon: IconUserShield, tab: true },
     { key: 'reports', label: 'Davomat', path: '/superadmin/reports', icon: IconChecklist, tab: true },
     { key: 'instructors', label: 'Instruktorlar', path: '/superadmin/instructors', icon: IconSteeringWheel },
     { key: 'documents', label: 'Hujjatlar', path: '/superadmin/documents', icon: IconFileAlert },
@@ -47,7 +47,7 @@ export const NAV: Record<string, NavItem[]> = {
   ],
   teacher: [
     { key: 'dashboard', label: 'Bosh sahifa', short: 'Bosh', path: '/teacher/dashboard', icon: IconHome, tab: true },
-    { key: 'groups', label: 'Mening guruhlarim', short: 'Guruhlar', path: '/teacher/groups', icon: IconUsersGroup, tab: true },
+    { key: 'groups', label: 'Davomat', short: 'Davomat', path: '/teacher/groups', icon: IconChecklist, tab: true },
     { key: 'schedule', label: 'Mening jadvalim', short: 'Jadval', path: '/teacher/schedule', icon: IconCalendarEvent, tab: true },
   ],
   instructor: [

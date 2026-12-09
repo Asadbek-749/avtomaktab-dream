@@ -1,9 +1,9 @@
 import express from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../prisma';
 import { authorize, protect } from '../middleware/auth';
+import { branchFilter } from '../lib/guard';
 
 const router = express.Router();
-const prisma = new PrismaClient();
 
 router.use(protect);
 
@@ -12,10 +12,7 @@ router.get('/', authorize('superadmin', 'admin'), async (req, res) => {
   try {
     const user = (req as any).user;
     
-    let whereClause = {};
-    if (user.role === 'admin') {
-      whereClause = { branchId: user.branchId };
-    }
+    const whereClause = branchFilter(user);
 
     const reports = await prisma.cashReport.findMany({
       where: whereClause,
@@ -39,7 +36,8 @@ router.get('/', authorize('superadmin', 'admin'), async (req, res) => {
 router.post('/', authorize('admin'), async (req, res) => {
   try {
     const user = (req as any).user;
-    const { branchId } = req.body; 
+    // Kassa faqat adminning o'z filiali uchun yopiladi
+    if (!user.branchId) return res.status(400).json({ message: 'Filial biriktirilmagan' });
 
     await prisma.$transaction(async (tx) => {
       // 1. Find all pending payments for this admin that don't have a cashReportId
@@ -70,7 +68,7 @@ router.post('/', authorize('admin'), async (req, res) => {
       // 3. Create Cash Report
       const report = await tx.cashReport.create({
         data: {
-          branchId: branchId || user.branchId,
+          branchId: user.branchId,
           addedBy: user.id,
           date: new Date(),
           totalAmount: total,
@@ -116,6 +114,8 @@ router.put('/:id', authorize('superadmin'), async (req, res) => {
     }
 
     const reportId = req.params.id as string;
+    const exists = await prisma.cashReport.findUnique({ where: { id: reportId } });
+    if (!exists) return res.status(404).json({ message: 'Hisobot topilmadi' });
     const report = await prisma.cashReport.update({
       where: { id: reportId },
       data: { status }

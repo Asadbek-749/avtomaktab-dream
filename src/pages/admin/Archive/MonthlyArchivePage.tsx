@@ -1,6 +1,7 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { IconArrowLeft, IconDownload, IconArrowDownRight, IconArrowUpRight, IconChevronRight, IconPhone } from '@tabler/icons-react';
 import { useStudentStore } from '../../../store/studentStore';
 import { useGroupStore } from '../../../store/groupStore';
 import { usePaymentStore } from '../../../store/paymentStore';
@@ -8,18 +9,27 @@ import { useExpenseStore } from '../../../store/expenseStore';
 import { useUserStore } from '../../../store/userStore';
 import { useBranchStore } from '../../../store/branchStore';
 import { useAuthStore } from '../../../store/authStore';
-import { Card, CardContent } from '../../../components/ui/Card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../../components/ui/Table';
 import { Modal } from '../../../components/ui/Modal';
-import { Button } from '../../../components/ui/Button';
-import { IconArrowLeft, IconDownload } from '@tabler/icons-react';
-import { exportToExcel } from '../../../utils/exportExcel';
 import { Pagination } from '../../../components/ui/Pagination';
+import { CountUp } from '../../../components/ui/CountUp';
+import { cn } from '../../../components/ui/Button';
+import { exportToExcel } from '../../../utils/exportExcel';
+import { compact, money, monthKey, monthTitle } from '../../../utils/format';
+import type { Group } from '../../../types';
+
+type Tab = 'finance' | 'groups' | 'staff';
+const PER_PAGE = 10;
+const ROLE: Record<string, string> = { teacher: "O'qituvchi", instructor: 'Instruktor' };
+
+const inMonth = (date: string | undefined, key: string) => {
+  if (!date) return false;
+  const d = new Date(date);
+  return !isNaN(d.getTime()) && monthKey(d) === key;
+};
 
 export const MonthlyArchivePage = () => {
-  const { monthId } = useParams<{ monthId: string }>(); // e.g., "2026-08"
+  const { monthId = '' } = useParams<{ monthId: string }>();
   const navigate = useNavigate();
-
   const { students, fetchStudents } = useStudentStore();
   const { groups, fetchGroups } = useGroupStore();
   const { payments, fetchPayments } = usePaymentStore();
@@ -28,11 +38,9 @@ export const MonthlyArchivePage = () => {
   const { activeBranchId } = useBranchStore();
   const user = useAuthStore(state => state.user);
 
-  const [activeTab, setActiveTab] = useState<'finance' | 'groups' | 'instructors'>('finance');
-  const [selectedGroup, setSelectedGroup] = useState<any>(null);
-  const [studentsModalOpen, setStudentsModalOpen] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
+  const [tab, setTab] = useState<Tab>('finance');
+  const [page, setPage] = useState(1);
+  const [selectedGroup, setSelectedGroup] = useState<Group | null>(null);
 
   useEffect(() => {
     fetchStudents();
@@ -43,379 +51,284 @@ export const MonthlyArchivePage = () => {
   }, [fetchStudents, fetchGroups, fetchPayments, fetchExpenses, fetchUsers]);
 
   const displayBranchId = user?.role === 'superadmin' ? activeBranchId : user?.branchId;
+  const inBranch = (id?: string) => !displayBranchId || id === displayBranchId;
+  const validMonth = /^\d{4}-\d{2}$/.test(monthId);
 
-  const monthData = useMemo(() => {
-    if (!monthId) return null;
-    const [yearStr, monthStr] = monthId.split('-');
-    const y = parseInt(yearStr);
-    const m = parseInt(monthStr) - 1;
+  const data = useMemo(() => {
+    const mGroups = groups.filter(g => inBranch(g.branchId) && g.status === 'completed' && inMonth(g.completedAt, monthId));
+    const groupIds = new Set(mGroups.map(g => g.id));
+    const mPayments = payments.filter(p => inBranch(p.branchId) && inMonth(p.date, monthId));
+    const mExpenses = expenses.filter(e => inBranch(e.branchId) && inMonth(e.date, monthId));
 
-    const dt = new Date(y, m);
-    const uzbekMonths = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
-    const title = `${uzbekMonths[dt.getMonth()]} ${dt.getFullYear()}`;
+    const finance = [
+      ...mPayments.map(p => {
+        const s = students.find(x => x.id === p.studentId);
+        return { id: `i-${p.id}`, type: 'income' as const, date: new Date(p.date), amount: Number(p.amount) || 0, title: s ? `${s.firstName} ${s.lastName}` : "To'lov", note: p.note || "O'quvchi to'lovi" };
+      }),
+      ...mExpenses.map(e => ({ id: `e-${e.id}`, type: 'expense' as const, date: new Date(e.date), amount: Number(e.amount) || 0, title: e.category || 'Xarajat', note: e.note || '' })),
+    ].sort((a, b) => b.date.getTime() - a.date.getTime());
 
-    // Groups (Only those COMPLETED in this month)
-    const mGroups = groups.filter(g => {
-      if (displayBranchId && g.branchId !== displayBranchId) return false;
-      if (g.status !== 'completed' || !g.completedAt) return false;
-      
-      const end = new Date(g.completedAt);
-      return end.getFullYear() === y && end.getMonth() === m;
-    });
+    const staff = users
+      .filter(u => inBranch(u.branchId) && !u.isDeleted && (u.role === 'instructor' || u.role === 'teacher'))
+      .map(u => ({
+        ...u,
+        studentCount: u.role === 'instructor'
+          ? students.filter(s => s.instructorId === u.id).length
+          : students.filter(s => groupIds.has(s.groupId) && mGroups.find(g => g.id === s.groupId)?.teacherId === u.id).length,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
 
-    // Instructors
-    const mInstructors = users.filter(u => {
-      if (displayBranchId && u.branchId !== displayBranchId) return false;
-      return u.role === 'instructor' || u.role === 'teacher';
-    }).map(u => {
-      const instStudents = students.filter(s => s.instructorId === u.id || s.groupId === mGroups.find(g => g.teacherId === u.id)?.id);
-      return { ...u, studentCount: instStudents.length };
-    });
-
-    // Finance (Payments and Expenses)
-    const mPayments = payments.filter(p => {
-      if (displayBranchId && p.branchId !== displayBranchId) return false;
-      const d = new Date(p.date);
-      return d.getFullYear() === y && d.getMonth() === m;
-    });
-
-    const mExpenses = expenses.filter(e => {
-      if (displayBranchId && e.branchId !== displayBranchId) return false;
-      const d = new Date(e.date);
-      return d.getFullYear() === y && d.getMonth() === m;
-    });
-
-    const totalIncome = mPayments.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
-    const totalExpense = mExpenses.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
-    const netProfit = totalIncome - totalExpense;
-
-    return {
-      id: monthId,
-      title,
-      groups: mGroups,
-      instructors: mInstructors,
-      payments: mPayments,
-      expenses: mExpenses,
-      totalIncome,
-      totalExpense,
-      netProfit
-    };
+    const income = mPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    const expense = mExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+    return { groups: mGroups, finance, staff, income, expense, net: income - expense };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [monthId, groups, payments, expenses, users, students, displayBranchId]);
 
-  const handleExport = () => {
-    if (!monthData) return;
+  const title = validMonth ? monthTitle(monthId) : 'Arxiv';
+  const list: unknown[] = tab === 'finance' ? data.finance : tab === 'groups' ? data.groups : data.staff;
+  const totalPages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+  const slice = <T,>(arr: T[]) => arr.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 
-    if (activeTab === 'finance') {
+  useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
+
+  const groupStudents = selectedGroup ? students.filter(s => s.groupId === selectedGroup.id) : [];
+
+  const handleExport = () => {
+    if (tab === 'finance') {
       exportToExcel({
-        data: [
-          ...monthData.payments.map(p => ({
-            Sana: new Date(p.date).toLocaleDateString('uz-UZ'),
-            Turi: 'Tushum',
-            Maqsad: students.find(s => s.id === p.studentId)?.firstName || 'Noma\'lum',
-            Summa: Number(p.amount)
-          })),
-          ...monthData.expenses.map(e => ({
-            Sana: new Date(e.date).toLocaleDateString('uz-UZ'),
-            Turi: 'Xarajat',
-            Maqsad: e.note || e.category,
-            Summa: Number(e.amount)
-          }))
-        ],
+        data: data.finance.map(f => ({ date: f.date.toLocaleDateString('ru-RU'), type: f.type === 'income' ? 'Tushum' : 'Xarajat', title: f.title, note: f.note, amount: f.amount })),
         columns: [
-          { header: 'Sana', key: 'Sana' },
-          { header: 'Turi', key: 'Turi' },
-          { header: 'Maqsad', key: 'Maqsad' },
-          { header: 'Summa', key: 'Summa' }
+          { header: 'Sana', key: 'date' }, { header: 'Turi', key: 'type' }, { header: 'Nomi', key: 'title' },
+          { header: 'Izoh', key: 'note' }, { header: 'Summa', key: 'amount' },
         ],
-        fileName: `${monthData.title}_Arxiv_Moliya`
+        fileName: `${title}_Arxiv_Moliya`,
       });
-    } else if (activeTab === 'groups') {
+    } else if (tab === 'groups') {
       exportToExcel({
-        data: monthData.groups.map(g => ({
-          'Guruh': g.name,
-          'Holati': g.status === 'completed' ? 'Tugatilgan' : 'Faol',
-          'O\'quvchilar soni': students.filter(s => s.groupId === g.id).length
-        })),
-        columns: [
-          { header: 'Guruh', key: 'Guruh' },
-          { header: 'Holati', key: 'Holati' },
-          { header: 'O\'quvchilar soni', key: 'O\'quvchilar soni' }
-        ],
-        fileName: `${monthData.title}_Arxiv_Guruhlar`
+        data: data.groups.map(g => ({ name: g.name, count: students.filter(s => s.groupId === g.id).length, closed: g.completedAt ? new Date(g.completedAt).toLocaleDateString('ru-RU') : '' })),
+        columns: [{ header: 'Guruh', key: 'name' }, { header: "O'quvchilar", key: 'count' }, { header: 'Yopilgan sana', key: 'closed' }],
+        fileName: `${title}_Arxiv_Guruhlar`,
       });
     } else {
       exportToExcel({
-        data: monthData.instructors.map(u => ({
-          'Ism Familiya': u.name,
-          'Lavozim': u.role,
-          'O\'quvchilar soni': u.studentCount
-        })),
-        columns: [
-          { header: 'Ism Familiya', key: 'Ism Familiya' },
-          { header: 'Lavozim', key: 'Lavozim' },
-          { header: 'O\'quvchilar soni', key: 'O\'quvchilar soni' }
-        ],
-        fileName: `${monthData.title}_Arxiv_Instruktorlar`
+        data: data.staff.map(u => ({ name: u.name, role: ROLE[u.role] || u.role, count: u.studentCount })),
+        columns: [{ header: 'Ism', key: 'name' }, { header: 'Lavozim', key: 'role' }, { header: "O'quvchilar", key: 'count' }],
+        fileName: `${title}_Arxiv_Xodimlar`,
       });
     }
   };
 
-  const handleExportGroupStudents = () => {
+  const exportGroupStudents = () => {
     if (!selectedGroup) return;
-    const groupStudents = students.filter(s => s.groupId === selectedGroup.id);
     exportToExcel({
-      data: groupStudents.map(s => ({
-        'Ism Familiya': `${s.firstName} ${s.lastName}`,
-        'Telefon': s.phone,
-        'To\'langan summa (UZS)': Number(s.paidAmount),
-        'Qarz (UZS)': s.coursePrice - s.paidAmount
-      })),
-      columns: [
-        { header: 'Ism Familiya', key: 'Ism Familiya' },
-        { header: 'Telefon', key: 'Telefon' },
-        { header: 'To\'langan summa (UZS)', key: 'To\'langan summa (UZS)' },
-        { header: 'Qarz (UZS)', key: 'Qarz (UZS)' }
-      ],
-      fileName: `${selectedGroup.name}_Oquvchilari_Arxiv`
+      data: groupStudents.map(s => ({ name: `${s.firstName} ${s.lastName}`, phone: s.phone, paid: Number(s.paidAmount), debt: Math.max(0, Number(s.coursePrice) - Number(s.paidAmount)) })),
+      columns: [{ header: 'Ism Familiya', key: 'name' }, { header: 'Telefon', key: 'phone' }, { header: "To'langan", key: 'paid' }, { header: 'Qarz', key: 'debt' }],
+      fileName: `${selectedGroup.name}_Oquvchilari`,
     });
   };
 
-  if (!monthData) return <div className="p-6">Yuklanmoqda...</div>;
+  const tabs: { id: Tab; label: string; count: number }[] = [
+    { id: 'finance', label: 'Moliya', count: data.finance.length },
+    { id: 'groups', label: 'Guruhlar', count: data.groups.length },
+    { id: 'staff', label: 'Xodimlar', count: data.staff.length },
+  ];
 
-  const financeList = [
-    ...monthData.payments.map(p => ({ ...p, _type: 'income', _date: new Date(p.date) })),
-    ...monthData.expenses.map(e => ({ ...e, _type: 'expense', _date: new Date(e.date) }))
-  ].sort((a, b) => b._date.getTime() - a._date.getTime());
-
-  const getPaginatedData = (data: any[]) => {
-    const startIndex = (currentPage - 1) * itemsPerPage;
-    return data.slice(startIndex, startIndex + itemsPerPage);
-  };
-
-  const paginatedFinance = getPaginatedData(financeList);
-  const paginatedGroups = getPaginatedData(monthData.groups);
-  const paginatedInstructors = getPaginatedData(monthData.instructors);
+  const kpis = [
+    { label: 'Tushum', value: data.income, tone: 'text-success', bg: 'bg-success/10' },
+    { label: 'Xarajat', value: data.expense, tone: 'text-danger', bg: 'bg-danger/10' },
+    { label: 'Sof foyda', value: data.net, tone: data.net < 0 ? 'text-danger' : 'text-accent', bg: 'bg-accent/10' },
+  ];
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6 max-w-7xl mx-auto p-6">
-      <div className="flex items-center gap-4">
-        <Button variant="outline" className="p-2" onClick={() => navigate(-1)}>
-          <IconArrowLeft size={20} />
-        </Button>
-        <div>
-          <h2 className="text-2xl font-bold text-text-primary capitalize">{monthData.title} Arxivi</h2>
-          <p className="text-text-muted">Oy bo'yicha moliya, guruhlar va instruktorlar tafsiloti</p>
+    <div className="space-y-4 md:space-y-5">
+      {/* Sarlavha */}
+      <div className="flex items-start gap-2 md:gap-3 rise">
+        <button
+          onClick={() => navigate(`/${user?.role}/archive`)}
+          aria-label="Orqaga"
+          className="press flex-none w-11 h-11 -ml-2.5 md:ml-0 rounded-xl md:border md:border-border md:bg-bg-card text-text-primary hover:bg-bg-hover flex items-center justify-center"
+        >
+          <IconArrowLeft size={22} />
+        </button>
+        <div className="flex-1 min-w-0">
+          <h1 className="font-display text-[26px] md:text-[28px] font-extrabold text-text-primary tracking-tight leading-tight">{title}</h1>
+          <p className="text-sm md:text-[15px] text-text-secondary mt-1">Oy bo'yicha moliya, guruhlar va xodimlar</p>
         </div>
+        <button
+          onClick={handleExport}
+          disabled={list.length === 0}
+          aria-label="Excel"
+          className="press flex-none w-11 h-11 md:w-auto md:px-3.5 -mr-2 md:mr-0 rounded-xl md:rounded-[10px] md:border md:border-border md:bg-bg-card text-text-primary md:text-text-secondary hover:bg-bg-hover disabled:opacity-40 flex items-center justify-center gap-2 text-sm font-semibold"
+        >
+          <IconDownload size={20} /> <span className="hidden md:inline">Excel</span>
+        </button>
       </div>
 
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-bg-card p-4 rounded-xl border border-border">
-        <div className="flex flex-wrap gap-2 bg-bg-base p-1 rounded-lg w-full sm:w-auto">
-          <button 
-            onClick={() => { setActiveTab('finance'); setCurrentPage(1); }}
-            className={`flex-1 sm:flex-none px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'finance' ? 'bg-accent text-white shadow-sm' : 'text-text-secondary hover:text-text-primary'}`}
-          >
-            Moliya
-          </button>
-          <button 
-            onClick={() => { setActiveTab('groups'); setCurrentPage(1); }}
-            className={`flex-1 sm:flex-none px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'groups' ? 'bg-accent text-white shadow-sm' : 'text-text-secondary hover:text-text-primary'}`}
-          >
-            Guruhlar
-          </button>
-          <button 
-            onClick={() => { setActiveTab('instructors'); setCurrentPage(1); }}
-            className={`flex-1 sm:flex-none px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'instructors' ? 'bg-accent text-white shadow-sm' : 'text-text-secondary hover:text-text-primary'}`}
-          >
-            Instruktorlar
-          </button>
-        </div>
-        
-        <Button onClick={handleExport} className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white w-full sm:w-auto">
-          <IconDownload size={18} />
-          Excel yuklab olish
-        </Button>
+      {/* Ko'rsatkichlar */}
+      <div className="grid grid-cols-3 gap-2 md:gap-3 stagger">
+        {kpis.map(k => (
+          <div key={k.label} className="lift bg-bg-card border border-border rounded-[14px] p-3 md:p-4 min-w-0">
+            <div className="text-xs md:text-[13px] text-text-secondary truncate">{k.label}</div>
+            <div className={cn('font-display font-extrabold mt-1 tabular-nums truncate', k.tone)}>
+              <span className="md:hidden text-[17px]">{compact(k.value)}</span>
+              <span className="hidden md:inline text-2xl">
+                <CountUp value={k.value} format={v => money(v)} /> <span className="text-sm font-semibold text-text-muted">UZS</span>
+              </span>
+            </div>
+          </div>
+        ))}
       </div>
 
-      <Card className="border-border shadow-sm">
-        <CardContent className="p-0">
-          {activeTab === 'finance' && (
-            <div className="p-6">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
-                <div className="bg-emerald-500/10 rounded-xl p-4 border border-emerald-500/20">
-                  <p className="text-sm font-medium text-emerald-600">Umumiy Tushum</p>
-                  <p className="text-2xl font-bold text-emerald-700">{monthData.totalIncome.toLocaleString()} UZS</p>
-                </div>
-                <div className="bg-rose-500/10 rounded-xl p-4 border border-rose-500/20">
-                  <p className="text-sm font-medium text-rose-600">Umumiy Xarajat</p>
-                  <p className="text-2xl font-bold text-rose-700">{monthData.totalExpense.toLocaleString()} UZS</p>
-                </div>
-                <div className="bg-indigo-500/10 rounded-xl p-4 border border-indigo-500/20">
-                  <p className="text-sm font-medium text-indigo-600">Sof Foyda</p>
-                  <p className="text-2xl font-bold text-indigo-700">{monthData.netProfit.toLocaleString()} UZS</p>
-                </div>
-              </div>
+      {/* Bo'limlar */}
+      <div role="tablist" className="flex gap-1 border-b border-border overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0">
+        {tabs.map(t => {
+          const on = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={on}
+              onClick={() => { setTab(t.id); setPage(1); }}
+              className={cn('relative h-12 px-3.5 text-sm whitespace-nowrap transition-colors', on ? 'text-accent font-semibold' : 'text-text-secondary font-medium hover:text-text-primary')}
+            >
+              {t.label} <span className="opacity-80">· {t.count}</span>
+              {on && <motion.span layoutId="month-archive-tab" className="absolute left-0 right-0 -bottom-px h-0.5 bg-accent rounded-full" />}
+            </button>
+          );
+        })}
+      </div>
 
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Sana</TableHead>
-                    <TableHead>Turi</TableHead>
-                    <TableHead>Maqsad / Izoh</TableHead>
-                    <TableHead className="text-right">Summa</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {financeList.length === 0 ? (
-                    <TableRow><TableCell colSpan={4} className="text-center text-text-muted py-8">Moliya tarixi topilmadi</TableCell></TableRow>
-                  ) : (
-                    paginatedFinance.map((item: any) => (
-                      <TableRow key={`${item._type}-${item.id}`}>
-                        <TableCell>{item._date.toLocaleDateString('uz-UZ')}</TableCell>
-                        <TableCell>
-                          <span className={`px-2 py-1 rounded-full text-xs font-semibold ${item._type === 'income' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-rose-500/10 text-rose-600'}`}>
-                            {item._type === 'income' ? 'Tushum' : 'Xarajat'}
-                          </span>
-                        </TableCell>
-                        <TableCell>{item.note || item.category || 'To\'lov'}</TableCell>
-                        <TableCell className={`text-right font-bold ${item._type === 'income' ? 'text-emerald-600' : 'text-rose-600'}`}>
-                          {item._type === 'income' ? '+' : '-'}{Number(item.amount).toLocaleString()} UZS
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-              {financeList.length > itemsPerPage && (
-                <div className="p-4 border-t border-border flex justify-center">
-                  <Pagination 
-                    currentPage={currentPage} 
-                    totalPages={Math.ceil(financeList.length / itemsPerPage)} 
-                    onPageChange={setCurrentPage} 
-                  />
+      <div key={`${tab}-${page}`}>
+        {list.length === 0 ? (
+          <div className="bg-bg-card border border-border rounded-2xl py-14 text-center text-text-muted font-medium pop">
+            {tab === 'finance' ? "Bu oyda moliyaviy yozuvlar yo'q" : tab === 'groups' ? "Bu oyda yopilgan guruhlar yo'q" : "Xodimlar topilmadi"}
+          </div>
+        ) : tab === 'finance' ? (
+          <>
+            {/* Mobil */}
+            <ul className="md:hidden bg-bg-card rounded-[18px] px-4 py-1 stagger">
+              {slice(data.finance).map(f => (
+                <li key={f.id} className="flex items-center gap-3 py-3 border-b border-border/60 last:border-b-0">
+                  <div className={cn('w-10 h-10 rounded-xl flex items-center justify-center flex-none', f.type === 'income' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger')}>
+                    {f.type === 'income' ? <IconArrowDownRight size={20} /> : <IconArrowUpRight size={20} />}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-semibold text-[15px] text-text-primary truncate">{f.title}</div>
+                    <div className="text-[13px] text-text-secondary truncate">{f.date.toLocaleDateString('ru-RU')}{f.note && ` · ${f.note}`}</div>
+                  </div>
+                  <div className={cn('font-bold tabular-nums whitespace-nowrap', f.type === 'income' ? 'text-success' : 'text-danger')}>
+                    {f.type === 'income' ? '+' : '−'}{compact(f.amount)}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {/* Desktop */}
+            <section className="hidden md:block bg-bg-card border border-border rounded-2xl overflow-hidden rise">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="bg-bg-hover text-text-secondary text-[13px]">
+                    <th className="px-5 py-3 text-left font-semibold">Sana</th>
+                    <th className="px-3 py-3 text-left font-semibold">Turi</th>
+                    <th className="px-3 py-3 text-left font-semibold">Nomi / izoh</th>
+                    <th className="px-5 py-3 text-right font-semibold">Summa</th>
+                  </tr>
+                </thead>
+                <tbody className="stagger">
+                  {slice(data.finance).map(f => (
+                    <tr key={f.id} className="border-t border-border/60 hover:bg-bg-hover/60 transition-colors">
+                      <td className="px-5 py-3 text-text-secondary tabular-nums">{f.date.toLocaleDateString('ru-RU')}</td>
+                      <td className="px-3 py-3">
+                        <span className={cn('px-2 py-0.5 rounded-full text-xs font-semibold', f.type === 'income' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger')}>
+                          {f.type === 'income' ? 'Tushum' : 'Xarajat'}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3">
+                        <div className="font-medium text-text-primary">{f.title}</div>
+                        {f.note && <div className="text-[13px] text-text-secondary">{f.note}</div>}
+                      </td>
+                      <td className={cn('px-5 py-3 text-right font-bold tabular-nums', f.type === 'income' ? 'text-success' : 'text-danger')}>
+                        {f.type === 'income' ? '+' : '−'}{money(f.amount)} UZS
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          </>
+        ) : tab === 'groups' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-4 stagger">
+            {slice(data.groups).map(g => {
+              const count = students.filter(s => s.groupId === g.id).length;
+              const teacher = users.find(u => u.id === g.teacherId);
+              return (
+                <button key={g.id} onClick={() => setSelectedGroup(g)} className="press lift text-left bg-bg-card border border-border rounded-2xl p-4 flex items-center gap-3">
+                  <div className="flex-1 min-w-0">
+                    <div className="font-display font-bold text-[17px] text-text-primary truncate">{g.name}</div>
+                    <div className="text-[13px] text-text-secondary truncate">{teacher?.name || "O'qituvchi yo'q"} · {count} o'quvchi</div>
+                  </div>
+                  <IconChevronRight size={20} className="text-text-muted flex-none" />
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <ul className="bg-bg-card border border-border rounded-2xl px-4 py-1 stagger">
+            {slice(data.staff).map(u => (
+              <li key={u.id} className="flex items-center gap-3 py-3 border-b border-border/60 last:border-b-0">
+                <div className="w-10 h-10 rounded-full bg-accent/10 text-accent flex items-center justify-center font-semibold text-sm flex-none">
+                  {u.name.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase()}
                 </div>
-              )}
-            </div>
-          )}
-
-          {activeTab === 'groups' && (
-            <div className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Guruh</TableHead>
-                    <TableHead>Ochilgan sana</TableHead>
-                    <TableHead>Holati</TableHead>
-                    <TableHead>O'quvchilar soni</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {monthData.groups.length === 0 ? (
-                    <TableRow><TableCell colSpan={4} className="text-center text-text-muted py-8">Bu oyda guruhlar yo'q</TableCell></TableRow>
-                  ) : (
-                    paginatedGroups.map((g: any) => (
-                      <TableRow key={g.id} className="hover:bg-bg-hover cursor-pointer" onClick={() => { setSelectedGroup(g); setStudentsModalOpen(true); }}>
-                        <TableCell className="font-medium text-text-primary">{g.name}</TableCell>
-                        <TableCell>{new Date(g.createdAt).toLocaleDateString('uz-UZ')}</TableCell>
-                        <TableCell>
-                          <span className={`px-2 py-1 rounded-full text-xs font-semibold ${g.status === 'completed' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-blue-500/10 text-blue-600'}`}>
-                            {g.status === 'completed' ? 'Tugatilgan' : 'Faol'}
-                          </span>
-                        </TableCell>
-                        <TableCell>{students.filter(s => s.groupId === g.id).length} kishi</TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-              {monthData.groups.length > itemsPerPage && (
-                <div className="p-4 border-t border-border flex justify-center">
-                  <Pagination 
-                    currentPage={currentPage} 
-                    totalPages={Math.ceil(monthData.groups.length / itemsPerPage)} 
-                    onPageChange={setCurrentPage} 
-                  />
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-text-primary truncate">{u.name}</div>
+                  <div className="text-[13px] text-text-secondary">{ROLE[u.role] || u.role}</div>
                 </div>
-              )}
-            </div>
-          )}
-
-          {activeTab === 'instructors' && (
-            <div className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Ism Familiya</TableHead>
-                    <TableHead>Lavozim</TableHead>
-                    <TableHead>Biriktirilgan o'quvchilar</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {monthData.instructors.length === 0 ? (
-                    <TableRow><TableCell colSpan={3} className="text-center text-text-muted py-8">Bu oyda instruktorlar yo'q</TableCell></TableRow>
-                  ) : (
-                    paginatedInstructors.map((u: any) => (
-                      <TableRow key={u.id}>
-                        <TableCell className="font-medium text-text-primary">{u.name}</TableCell>
-                        <TableCell className="capitalize">{u.role}</TableCell>
-                        <TableCell>{u.studentCount} kishi</TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-              {monthData.instructors.length > itemsPerPage && (
-                <div className="p-4 border-t border-border flex justify-center">
-                  <Pagination 
-                    currentPage={currentPage} 
-                    totalPages={Math.ceil(monthData.instructors.length / itemsPerPage)} 
-                    onPageChange={setCurrentPage} 
-                  />
+                <div className="text-right">
+                  <div className="font-bold text-text-primary tabular-nums">{u.studentCount}</div>
+                  <div className="text-xs text-text-secondary">o'quvchi</div>
                 </div>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
-      <Modal size="4xl" isOpen={studentsModalOpen} onClose={() => setStudentsModalOpen(false)} title={`${selectedGroup?.name || ''} o'quvchilari (Arxiv)`}>
-        <div className="space-y-4 max-h-[60vh] overflow-y-auto">
-          {selectedGroup && (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Ism Familiya</TableHead>
-                  <TableHead>Telefon</TableHead>
-                  <TableHead className="text-right">To'langan summa</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {students.filter(s => s.groupId === selectedGroup.id).length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={3} className="text-center py-4 text-text-muted">Bu guruhda o'quvchilar yo'q</TableCell>
-                  </TableRow>
-                ) : (
-                  students.filter(s => s.groupId === selectedGroup.id).map(student => (
-                    <TableRow key={student.id}>
-                      <TableCell className="font-medium">{student.firstName} {student.lastName}</TableCell>
-                      <TableCell>{student.phone}</TableCell>
-                      <TableCell className="text-right text-emerald-600 font-medium">
-                        {student.paidAmount.toLocaleString()} UZS
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+      {list.length > PER_PAGE && (
+        <div className="flex justify-center">
+          <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} />
+        </div>
+      )}
+
+      <Modal size="4xl" isOpen={!!selectedGroup} onClose={() => setSelectedGroup(null)} title={`${selectedGroup?.name || ''} o'quvchilari`}>
+        <div className="space-y-4">
+          {groupStudents.length === 0 ? (
+            <p className="text-center py-6 text-text-muted">Bu guruhda o'quvchilar yo'q</p>
+          ) : (
+            <ul className="max-h-[60vh] overflow-y-auto -mx-1 px-1 stagger">
+              {groupStudents.map(s => (
+                <li key={s.id} className="flex items-center gap-3 py-3 border-b border-border/60 last:border-b-0">
+                  <div className="flex-1 min-w-0">
+                    <div className="font-semibold text-text-primary truncate">{s.firstName} {s.lastName}</div>
+                    <a href={`tel:${s.phone}`} className="text-[13px] text-text-secondary inline-flex items-center gap-1 hover:text-accent">
+                      <IconPhone size={14} />{s.phone}
+                    </a>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-semibold text-success tabular-nums">{money(Number(s.paidAmount))}</div>
+                    <div className="text-xs text-text-secondary">to'langan</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
-          <div className="flex justify-between mt-6">
-            <Button variant="outline" className="gap-2 text-emerald-600 border-emerald-200 hover:bg-emerald-50" onClick={handleExportGroupStudents}>
-              <IconDownload size={18} /> Excel yuklab olish
-            </Button>
-            <Button variant="outline" onClick={() => setStudentsModalOpen(false)}>Yopish</Button>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-2 pt-2">
+            <button onClick={() => setSelectedGroup(null)} className="press h-11 px-4 rounded-xl border border-border font-semibold text-text-secondary hover:bg-bg-hover">Yopish</button>
+            <button onClick={exportGroupStudents} disabled={groupStudents.length === 0} className="press h-11 px-4 rounded-xl bg-success text-white font-semibold flex items-center justify-center gap-2 disabled:opacity-50">
+              <IconDownload size={18} /> Excel
+            </button>
           </div>
         </div>
       </Modal>
-    </motion.div>
+    </div>
   );
 };
 

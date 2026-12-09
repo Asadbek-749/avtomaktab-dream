@@ -1,62 +1,54 @@
-import { Router, Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
-import { protect, AuthRequest } from '../middleware/auth';
+import { Router, Response } from 'express';
+import { z } from 'zod';
+import { prisma } from '../prisma';
+import { protect, authorize, AuthRequest } from '../middleware/auth';
+import { AuthUser, branchFilter, canAccessBranch, dateLike, forbid, id, isSuper, optId, optStr, parseBody, posMoney } from '../lib/guard';
 
 const router = Router();
-const prisma = new PrismaClient();
 
-// Get overall summary for all instructors
-router.get('/summary', protect, async (req: AuthRequest, res: Response) => {
+router.use(protect);
+
+const paymentSchema = z.object({
+  instructorId: id,
+  amount: posMoney,
+  type: z.enum(['avans', 'salary', 'bonus']).default('avans'),
+  date: dateLike,
+  note: optStr(500),
+  branchId: optId,
+});
+
+// Barcha instruktorlar bo'yicha umumiy hisob
+router.get('/summary', authorize('superadmin', 'admin'), async (req: AuthRequest, res: Response) => {
   try {
-    const branchId = req.user?.branchId;
-
     const instructors = await prisma.user.findMany({
-      where: {
-        role: 'instructor',
-        ...(branchId ? { branchId } : {})
-      },
-      select: {
-        id: true,
-        name: true,
-        studentPrice: true,
-        branchId: true
-      }
+      where: { role: 'instructor', ...branchFilter(req.user as AuthUser) },
+      select: { id: true, name: true, studentPrice: true, branchId: true },
     });
+    const ids = instructors.map(i => i.id);
 
     const students = await prisma.student.findMany({
-      where: {
-        instructorId: { in: instructors.map(i => i.id) },
-        practiceGroupId: { not: null }
-      },
-      select: { instructorId: true }
+      where: { instructorId: { in: ids }, practiceGroupId: { not: null } },
+      select: { instructorId: true },
     });
-
     const payments = await prisma.instructorPayment.findMany({
-      where: {
-        instructorId: { in: instructors.map(i => i.id) },
-        type: 'avans'
-      },
-      select: { instructorId: true, amount: true }
+      where: { instructorId: { in: ids }, type: 'avans' },
+      select: { instructorId: true, amount: true },
     });
 
     const summary = instructors.map(instructor => {
-      const instStudents = students.filter(s => s.instructorId === instructor.id);
-      const instPayments = payments.filter(p => p.instructorId === instructor.id);
-      
+      const studentCount = students.filter(s => s.instructorId === instructor.id).length;
       const pricePerStudent = Number(instructor.studentPrice) || 200000;
-      const totalEarned = instStudents.length * pricePerStudent;
-      const totalAdvances = instPayments.reduce((sum, p) => sum + Number(p.amount), 0);
-      const balance = totalEarned - totalAdvances;
-
+      const totalEarned = studentCount * pricePerStudent;
+      const totalAdvances = payments.filter(p => p.instructorId === instructor.id).reduce((sum, p) => sum + Number(p.amount), 0);
       return {
         instructorId: instructor.id,
         name: instructor.name,
         branchId: instructor.branchId,
-        studentCount: instStudents.length,
+        studentCount,
         pricePerStudent,
         totalEarned,
         totalAdvances,
-        balance
+        balance: totalEarned - totalAdvances,
       };
     });
 
@@ -67,20 +59,16 @@ router.get('/summary', protect, async (req: AuthRequest, res: Response) => {
   }
 });
 
-// Get instructor payments for a specific instructor
-router.get('/instructor/:id', protect, async (req: AuthRequest, res: Response) => {
+// Bitta instruktor to'lovlari: admin (o'z filiali) yoki instruktorning o'zi
+router.get('/instructor/:id', async (req: AuthRequest, res: Response) => {
   try {
-    const id = req.params.id as string;
-    const branchId = req.user?.branchId;
+    const me = req.user as AuthUser;
+    const instructorId = String(req.params.id);
+    if (me.role === 'teacher' || (me.role === 'instructor' && me.id !== instructorId)) return forbid(res);
 
     const payments = await prisma.instructorPayment.findMany({
-      where: {
-        instructorId: id,
-        ...(branchId ? { branchId } : {}),
-      },
-      include: {
-        adder: { select: { id: true, name: true, login: true, role: true } },
-      },
+      where: { instructorId, ...branchFilter(me) },
+      include: { adder: { select: { id: true, name: true, login: true, role: true } } },
       orderBy: { date: 'desc' },
     });
     res.json(payments);
@@ -90,33 +78,30 @@ router.get('/instructor/:id', protect, async (req: AuthRequest, res: Response) =
   }
 });
 
-// Add a new instructor payment (e.g. avans or salary)
-router.post('/', protect, async (req: AuthRequest, res: Response) => {
+// Yangi to'lov (avans va h.k.) — faqat admin/superadmin
+router.post('/', authorize('superadmin', 'admin'), async (req: AuthRequest, res: Response) => {
   try {
-    const { instructorId, amount, type, date, note, branchId } = req.body;
-    const userBranchId = req.user?.branchId;
-    const addedBy = req.user?.id;
+    const body = parseBody(paymentSchema, req.body, res);
+    if (!body) return;
+    const me = req.user as AuthUser;
 
-    if (!addedBy) return res.status(401).json({ message: 'Unauthorized' });
-
-    const targetBranchId = userBranchId || branchId;
-    if (!targetBranchId) {
-      return res.status(400).json({ message: 'Branch ID is required for superadmin' });
+    const instructor = await prisma.user.findUnique({ where: { id: body.instructorId }, select: { role: true, branchId: true } });
+    if (!instructor || instructor.role !== 'instructor' || !instructor.branchId) {
+      return res.status(400).json({ message: 'Instruktor topilmadi' });
     }
+    if (!canAccessBranch(me, instructor.branchId)) return forbid(res);
 
     const payment = await prisma.instructorPayment.create({
       data: {
-        amount,
-        type,
-        date: new Date(date),
-        note,
-        instructorId,
-        branchId: targetBranchId,
-        addedBy,
+        amount: body.amount,
+        type: body.type,
+        date: new Date(body.date),
+        note: body.note ?? null,
+        instructorId: body.instructorId,
+        branchId: isSuper(me) && body.branchId ? body.branchId : instructor.branchId,
+        addedBy: me.id,
       },
-      include: {
-        adder: { select: { id: true, name: true, login: true, role: true } },
-      },
+      include: { adder: { select: { id: true, name: true, login: true, role: true } } },
     });
 
     res.status(201).json(payment);
@@ -126,21 +111,15 @@ router.post('/', protect, async (req: AuthRequest, res: Response) => {
   }
 });
 
-// Delete an instructor payment
-router.delete('/:id', protect, async (req: AuthRequest, res: Response) => {
+// To'lovni o'chirish — faqat admin/superadmin, o'z filiali
+router.delete('/:id', authorize('superadmin', 'admin'), async (req: AuthRequest, res: Response) => {
   try {
-    const id = req.params.id as string;
-    const branchId = req.user?.branchId;
+    const paymentId = String(req.params.id);
+    const payment = await prisma.instructorPayment.findUnique({ where: { id: paymentId } });
+    if (!payment) return res.status(404).json({ message: 'Payment not found' });
+    if (!canAccessBranch(req.user as AuthUser, payment.branchId)) return forbid(res);
 
-    const payment = await prisma.instructorPayment.findUnique({ where: { id } });
-    if (!payment) {
-      return res.status(404).json({ message: 'Payment not found' });
-    }
-    if (branchId && payment.branchId !== branchId) {
-      return res.status(403).json({ message: 'Forbidden' });
-    }
-
-    await prisma.instructorPayment.delete({ where: { id } });
+    await prisma.instructorPayment.delete({ where: { id: paymentId } });
     res.json({ success: true });
   } catch (error) {
     console.error('Error deleting instructor payment:', error);

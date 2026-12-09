@@ -11,6 +11,8 @@ interface ModalProps {
   size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl';
 }
 
+const SIZES = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-xl', '2xl': 'max-w-2xl', '3xl': 'max-w-3xl', '4xl': 'max-w-4xl', '5xl': 'max-w-5xl' } as const;
+
 export const Modal = ({ isOpen, onClose, title, children, size = 'lg' }: ModalProps) => {
   return createPortal(
     <AnimatePresence>
@@ -27,7 +29,7 @@ export const Modal = ({ isOpen, onClose, title, children, size = 'lg' }: ModalPr
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className={`relative z-10 w-full bg-bg-card border border-border/50 rounded-2xl shadow-2xl shadow-indigo-500/10 overflow-hidden flex flex-col max-h-[90vh] max-w-${size}`}
+              className={`relative z-10 w-full bg-bg-card border border-border/50 rounded-2xl shadow-2xl shadow-indigo-500/10 overflow-hidden flex flex-col max-h-[90vh] ${SIZES[size]}`}
             >
               <div className="flex items-center justify-between p-4 border-b border-border">
                 <h3 className="text-lg font-semibold text-text-primary">{title}</h3>

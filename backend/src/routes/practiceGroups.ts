@@ -1,42 +1,32 @@
 import express from 'express';
-import { PrismaClient } from '@prisma/client';
+import { z } from 'zod';
+import { prisma } from '../prisma';
 import { authorize, protect } from '../middleware/auth';
+import { canAccessBranch, forbid, id, isSuper, notFound, optId, parseBody, str } from '../lib/guard';
 
 const router = express.Router();
-const prisma = new PrismaClient();
 
 router.use(protect);
 
-// Get practice groups for a specific branch (or all for superadmin)
-router.get('/', authorize('superadmin', 'admin', 'instructor'), async (req, res) => {
+const createSchema = z.object({ name: str(120).min(1), instructorId: id, branchId: optId });
+const updateSchema = z.object({ name: str(120).min(1).optional(), status: z.enum(['active', 'completed']).optional() });
+
+// Amaliyot guruhlari: superadmin — hammasi (yoki ?branchId), admin — o'z filiali, instruktor — o'ziniki
+router.get('/', authorize('superadmin', 'admin', 'instructor'), async (req: any, res) => {
   try {
     const { branchId, instructorId } = req.query;
-    const user = (req as any).user;
+    const user = req.user;
 
-    const whereClause: any = {};
-    
-    if (user.role !== 'superadmin') {
-      whereClause.branchId = user.branchId;
-    } else if (branchId) {
-      whereClause.branchId = branchId as string;
-    }
-
-    if (instructorId) {
-      whereClause.instructorId = instructorId as string;
-    }
-    
-    if (user.role === 'instructor') {
-      whereClause.instructorId = user.id;
-    }
+    const where: any = {};
+    if (!isSuper(user)) where.branchId = user.branchId || '__no_branch__';
+    else if (branchId) where.branchId = String(branchId);
+    if (instructorId) where.instructorId = String(instructorId);
+    if (user.role === 'instructor') where.instructorId = user.id;
 
     const practiceGroups = await prisma.practiceGroup.findMany({
-      where: whereClause,
-      include: {
-        instructor: {
-          select: { name: true }
-        }
-      },
-      orderBy: { createdAt: 'desc' }
+      where,
+      include: { instructor: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
     });
 
     res.json(practiceGroups);
@@ -46,31 +36,23 @@ router.get('/', authorize('superadmin', 'admin', 'instructor'), async (req, res)
   }
 });
 
-// Create practice group
-router.post('/', authorize('superadmin', 'admin'), async (req, res) => {
+router.post('/', authorize('superadmin', 'admin'), async (req: any, res) => {
   try {
-    let { name, instructorId, branchId } = req.body;
+    const body = parseBody(createSchema, req.body, res);
+    if (!body) return;
 
-    if (!branchId && instructorId) {
-      const instructor = await prisma.user.findUnique({ where: { id: instructorId } });
-      branchId = instructor?.branchId;
-      if (!branchId) {
-        const firstBranch = await prisma.branch.findFirst();
-        branchId = firstBranch?.id;
-      }
+    // Filial har doim instruktorning o'z filialidan olinadi
+    const instructor = await prisma.user.findUnique({ where: { id: body.instructorId }, select: { role: true, branchId: true } });
+    if (!instructor || instructor.role !== 'instructor' || !instructor.branchId) {
+      return res.status(400).json({ error: 'Instruktor topilmadi' });
     }
-    
-    if (!name || !instructorId || !branchId) {
-      console.log('Failed validation:', { name, instructorId, branchId });
-      return res.status(400).json({ error: 'Name, instructorId, and branchId are required' });
+    if (!canAccessBranch(req.user, instructor.branchId)) return forbid(res);
+    if (body.branchId && body.branchId !== instructor.branchId) {
+      return res.status(400).json({ error: 'Instruktor boshqa filialga tegishli' });
     }
 
     const group = await prisma.practiceGroup.create({
-      data: {
-        name,
-        instructorId,
-        branchId
-      }
+      data: { name: body.name, instructorId: body.instructorId, branchId: instructor.branchId },
     });
 
     res.status(201).json(group);
@@ -80,25 +62,22 @@ router.post('/', authorize('superadmin', 'admin'), async (req, res) => {
   }
 });
 
-// Update practice group
-router.put('/:id', authorize('superadmin', 'admin'), async (req, res) => {
+router.put('/:id', authorize('superadmin', 'admin'), async (req: any, res) => {
   try {
-    const { name, status } = req.body;
-    const updateData: any = {};
-    
-    if (name !== undefined) updateData.name = name;
-    if (status !== undefined) {
-      updateData.status = status;
-      if (status === 'completed') {
-        updateData.completedAt = new Date();
-      }
+    const body = parseBody(updateSchema, req.body, res);
+    if (!body) return;
+    const existing = await prisma.practiceGroup.findUnique({ where: { id: String(req.params.id) } });
+    if (!existing) return notFound(res, 'Amaliyot guruhi');
+    if (!canAccessBranch(req.user, existing.branchId)) return forbid(res);
+
+    const data: any = {};
+    if (body.name !== undefined) data.name = body.name;
+    if (body.status !== undefined) {
+      data.status = body.status;
+      data.completedAt = body.status === 'completed' ? new Date() : null;
     }
 
-    const group = await prisma.practiceGroup.update({
-      where: { id: req.params.id as string },
-      data: updateData
-    });
-
+    const group = await prisma.practiceGroup.update({ where: { id: existing.id }, data });
     res.json(group);
   } catch (error) {
     console.error('Error updating practice group:', error);
@@ -106,20 +85,19 @@ router.put('/:id', authorize('superadmin', 'admin'), async (req, res) => {
   }
 });
 
-// Delete practice group
-router.delete('/:id', authorize('superadmin', 'admin'), async (req, res) => {
+router.delete('/:id', authorize('superadmin', 'admin'), async (req: any, res) => {
   try {
-    const groupId = req.params.id as string;
-    
-    // Make sure to remove students from this group before deleting
-    await prisma.student.updateMany({
-      where: { practiceGroupId: groupId },
-      data: { practiceGroupId: null, practiceStatus: 'not_started' }
-    });
+    const existing = await prisma.practiceGroup.findUnique({ where: { id: String(req.params.id) } });
+    if (!existing) return notFound(res, 'Amaliyot guruhi');
+    if (!canAccessBranch(req.user, existing.branchId)) return forbid(res);
 
-    await prisma.practiceGroup.delete({
-      where: { id: groupId }
-    });
+    await prisma.$transaction([
+      prisma.student.updateMany({
+        where: { practiceGroupId: existing.id },
+        data: { practiceGroupId: null, practiceStatus: 'not_started' },
+      }),
+      prisma.practiceGroup.delete({ where: { id: existing.id } }),
+    ]);
 
     res.json({ success: true });
   } catch (error) {

@@ -1,14 +1,21 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useMemo, useState } from 'react';
+import { IconCheck, IconX, IconDownload, IconCalendarEvent, IconUsers } from '@tabler/icons-react';
 import { useGroupStore } from '../../../store/groupStore';
 import { useStudentStore } from '../../../store/studentStore';
 import { useAttendanceStore } from '../../../store/attendanceStore';
 import { useAuthStore } from '../../../store/authStore';
 import { useBranchStore } from '../../../store/branchStore';
-import { Card, CardContent } from '../../../components/ui/Card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../../components/ui/Table';
-import { IconCheck, IconX, IconClipboardCheck, IconSearch, IconUsers, IconCalendarEvent, IconChartPie } from '@tabler/icons-react';
 import { cn } from '../../../components/ui/Button';
+import { CountUp } from '../../../components/ui/CountUp';
+import { exportToExcel } from '../../../utils/exportExcel';
+
+const MOBILE_LESSONS = 10;
+const LOW = 70;
+
+const fmtDate = (d: string) => {
+  const x = new Date(d);
+  return `${String(x.getDate()).padStart(2, '0')}.${String(x.getMonth() + 1).padStart(2, '0')}`;
+};
 
 export const AttendanceReportsPage = () => {
   const { groups, fetchGroups } = useGroupStore();
@@ -26,189 +33,286 @@ export const AttendanceReportsPage = () => {
   }, [fetchGroups, fetchStudents, fetchAttendances]);
 
   const displayBranchId = user?.role === 'superadmin' ? activeBranchId : user?.branchId;
-  const filteredGroups = groups.filter(g => 
-    g.status === 'active' && (!displayBranchId || g.branchId === displayBranchId)
+  const activeGroups = useMemo(
+    () => groups
+      .filter(g => g.status === 'active' && (!displayBranchId || g.branchId === displayBranchId))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    [groups, displayBranchId]
   );
 
-  const groupStudents = useMemo(() => students.filter(s => s.groupId === selectedGroup), [students, selectedGroup]);
-  const groupAttendances = useMemo(() => attendances.filter(a => a.groupId === selectedGroup).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()), [attendances, selectedGroup]);
+  // Birinchi guruhni avtomatik tanlash
+  useEffect(() => {
+    if (activeGroups.length && !activeGroups.some(g => g.id === selectedGroup)) {
+      setSelectedGroup(activeGroups[0].id);
+    }
+  }, [activeGroups, selectedGroup]);
 
-  // Calculations for stats
-  const totalStudents = groupStudents.length;
-  const totalClasses = groupAttendances.length;
-  
-  const avgAttendance = useMemo(() => {
-    if (totalStudents === 0 || totalClasses === 0) return 0;
-    let totalPresents = 0;
-    groupAttendances.forEach(att => {
-      att.records.forEach(rec => {
-        if (groupStudents.find(s => s.id === rec.studentId) && rec.present) {
-          totalPresents++;
-        }
-      });
+  const group = activeGroups.find(g => g.id === selectedGroup);
+
+  const groupStudents = useMemo(
+    () => students
+      .filter(s => s.groupId === selectedGroup)
+      .sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`)),
+    [students, selectedGroup]
+  );
+  const lessons = useMemo(
+    () => attendances
+      .filter(a => a.groupId === selectedGroup)
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()),
+    [attendances, selectedGroup]
+  );
+
+  const rows = useMemo(() => groupStudents.map(s => {
+    const cells = lessons.map(att => {
+      const rec = att.records.find(r => r.studentId === s.id);
+      return rec ? rec.present : true;
     });
-    return Math.round((totalPresents / (totalStudents * totalClasses)) * 100);
-  }, [groupAttendances, groupStudents, totalClasses, totalStudents]);
+    const present = cells.filter(Boolean).length;
+    const pct = cells.length ? Math.round((present / cells.length) * 100) : 0;
+    return { student: s, cells, pct, absent: cells.length - present };
+  }), [groupStudents, lessons]);
+
+  const avg = rows.length && lessons.length
+    ? Math.round(rows.reduce((sum, r) => sum + r.pct, 0) / rows.length)
+    : 0;
+  const lowCount = lessons.length ? rows.filter(r => r.pct < LOW).length : 0;
+  const mobileStart = Math.max(0, lessons.length - MOBILE_LESSONS);
+
+  const handleExport = () => {
+    if (!group) return;
+    const data = rows.map(r => {
+      const row: Record<string, string | number> = { name: `${r.student.firstName} ${r.student.lastName}` };
+      lessons.forEach((att, i) => { row[`d${i}`] = r.cells[i] ? '✓' : '✕'; });
+      row.pct = `${r.pct}%`;
+      return row;
+    });
+    exportToExcel({
+      data,
+      columns: [
+        { header: "O'quvchi", key: 'name' },
+        ...lessons.map((att, i) => ({ header: fmtDate(att.date), key: `d${i}` })),
+        { header: 'Davomat', key: 'pct' },
+      ],
+      fileName: `Davomat_${group.name}`,
+      sheetName: 'Davomat',
+    });
+  };
+
+  const hasData = !!group && groupStudents.length > 0 && lessons.length > 0;
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shadow-sm border border-border/50">
-            <IconClipboardCheck size={26} stroke={2} />
-          </div>
-          <div>
-            <h2 className="text-2xl font-bold text-text-primary tracking-tight">Davomat Hisoboti</h2>
-            <p className="text-text-muted mt-1 font-medium">Guruhlar bo'yicha to'liq davomat nazorati</p>
-          </div>
+    <div className="space-y-4 md:space-y-5">
+      {/* Sarlavha */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 md:gap-4 rise">
+        <div>
+          <h1 className="font-display text-[26px] md:text-[28px] font-extrabold text-text-primary tracking-tight leading-tight">
+            <span className="md:hidden">Davomat</span>
+            <span className="hidden md:inline">Davomat hisoboti</span>
+          </h1>
+          <p className="text-sm md:text-[15px] text-text-secondary mt-1">
+            {group ? (
+              <>
+                <span className="md:hidden">{group.name}{lessons.length > 0 && ` · oxirgi ${Math.min(lessons.length, MOBILE_LESSONS)} dars`}</span>
+                <span className="hidden md:inline">Nazariy darslar · {lessons.length} ta dars</span>
+              </>
+            ) : 'Guruhlar bo\'yicha davomat nazorati'}
+          </p>
         </div>
 
-        <div className="w-full md:w-80 relative">
-          <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-muted">
-            <IconSearch size={18} stroke={2} />
-          </div>
-          <select 
-            className="w-full bg-bg-card border border-border rounded-xl pl-10 pr-10 py-3 text-sm font-semibold text-text-primary focus:outline-none focus:border-accent transition-colors cursor-pointer appearance-none shadow-sm"
-            value={selectedGroup}
-            onChange={(e) => setSelectedGroup(e.target.value)}
+        <div className="hidden md:flex items-end gap-2">
+          <label className="flex flex-col gap-1 text-[13px] font-semibold text-text-secondary">
+            Guruh
+            <select
+              value={selectedGroup}
+              onChange={e => setSelectedGroup(e.target.value)}
+              className="h-11 min-w-[240px] px-3 rounded-[10px] border border-border bg-bg-card text-sm font-medium text-text-primary focus:outline-none focus:border-accent cursor-pointer"
+            >
+              {activeGroups.length === 0 && <option value="">Faol guruh yo'q</option>}
+              {activeGroups.map(g => (
+                <option key={g.id} value={g.id}>
+                  {g.name} ({students.filter(s => s.groupId === g.id).length} o'quvchi)
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            onClick={handleExport}
+            disabled={!hasData}
+            className="press h-11 px-3.5 rounded-[10px] border border-border bg-bg-card text-sm font-semibold text-text-secondary hover:bg-bg-hover disabled:opacity-50 flex items-center gap-2"
           >
-            <option value="" className="bg-bg-card text-text-primary">Guruhni tanlang...</option>
-            {filteredGroups.map(g => (
-              <option key={g.id} value={g.id} className="bg-bg-card text-text-primary">{g.name}</option>
-            ))}
-          </select>
-          <div className="absolute inset-y-0 right-0 flex items-center pr-4 pointer-events-none text-text-muted">
-             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7"></path></svg>
-          </div>
+            <IconDownload size={18} /> Excel
+          </button>
         </div>
+
+        {/* Mobil: guruh chiplari */}
+        {activeGroups.length > 0 && (
+          <div role="tablist" className="md:hidden flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4">
+            {activeGroups.map(g => {
+              const on = g.id === selectedGroup;
+              return (
+                <button
+                  key={g.id}
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => setSelectedGroup(g.id)}
+                  className={cn(
+                    'press flex-none h-[38px] px-3.5 rounded-full text-sm font-semibold whitespace-nowrap border transition-colors',
+                    on ? 'bg-text-primary text-bg-card border-text-primary' : 'bg-bg-card text-text-secondary border-border'
+                  )}
+                >
+                  {g.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {!selectedGroup ? (
-        <Card className="border-border shadow-sm bg-bg-card">
-          <CardContent className="p-16 flex flex-col items-center justify-center text-center">
-            <div className="w-24 h-24 rounded-full bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center text-indigo-600 dark:text-indigo-400 mb-6">
-              <IconSearch size={48} stroke={1.5} />
-            </div>
-            <h3 className="text-xl font-bold text-text-primary mb-2">Guruh tanlanmagan</h3>
-            <p className="text-text-secondary max-w-md">Davomat hisobotini ko'rish uchun yuqoridagi ro'yxatdan kerakli guruhni tanlang.</p>
-          </CardContent>
-        </Card>
+      {!group ? (
+        <EmptyState icon={<IconUsers size={40} stroke={1.5} />} title="Faol guruh yo'q" text="Davomat hisoboti faol guruhlar uchun ko'rsatiladi." />
+      ) : groupStudents.length === 0 ? (
+        <EmptyState icon={<IconUsers size={40} stroke={1.5} />} title="O'quvchilar yo'q" text="Bu guruhda hali o'quvchilar yo'q." />
+      ) : lessons.length === 0 ? (
+        <EmptyState icon={<IconCalendarEvent size={40} stroke={1.5} />} title="Davomat qilinmagan" text="Bu guruh uchun hali davomat olinmagan." />
       ) : (
-        <div className="space-y-6">
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <Card className="border-border shadow-sm bg-bg-card hover:-translate-y-1 transition-transform duration-300">
-              <CardContent className="p-5 flex items-center gap-5">
-                <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-500/10 flex items-center justify-center text-blue-600 dark:text-blue-400 shadow-sm border border-blue-100 dark:border-blue-500/20">
-                  <IconUsers size={28} stroke={1.5} />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-text-muted tracking-wide uppercase">Jami O'quvchilar</p>
-                  <p className="text-3xl font-black text-text-primary mt-0.5">{totalStudents} <span className="text-lg font-medium text-text-muted lowercase">ta</span></p>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border shadow-sm bg-bg-card hover:-translate-y-1 transition-transform duration-300">
-              <CardContent className="p-5 flex items-center gap-5">
-                <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-sm border border-emerald-100 dark:border-emerald-500/20">
-                  <IconCalendarEvent size={28} stroke={1.5} />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-text-muted tracking-wide uppercase">Jami Darslar</p>
-                  <p className="text-3xl font-black text-text-primary mt-0.5">{totalClasses} <span className="text-lg font-medium text-text-muted lowercase">ta</span></p>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border shadow-sm bg-bg-card hover:-translate-y-1 transition-transform duration-300">
-              <CardContent className="p-5 flex items-center gap-5">
-                <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-400 shadow-sm border border-amber-100 dark:border-amber-500/20">
-                  <IconChartPie size={28} stroke={1.5} />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-text-muted tracking-wide uppercase">O'rtacha Davomat</p>
-                  <p className="text-3xl font-black text-text-primary mt-0.5">{avgAttendance}<span className="text-xl font-bold text-text-muted">%</span></p>
-                </div>
-              </CardContent>
-            </Card>
+        <div key={selectedGroup} className="space-y-4 md:space-y-5">
+          {/* Mobil: umumiy ko'rsatkich */}
+          <div className="md:hidden bg-brand text-white rounded-[18px] p-4 flex items-center gap-4 pop">
+            <div
+              className="w-[72px] h-[72px] rounded-full flex-none flex items-center justify-center transition-[background] duration-700"
+              style={{ background: `conic-gradient(#FDB022 0 ${avg}%, rgba(255,255,255,.15) ${avg}% 100%)` }}
+            >
+              <div className="w-14 h-14 rounded-full bg-brand flex items-center justify-center font-display font-extrabold text-lg">
+                <CountUp value={avg} format={v => `${Math.round(v)}%`} />
+              </div>
+            </div>
+            <div>
+              <div className="font-bold text-base">Guruh o'rtachasi</div>
+              <div className="text-[13px] text-[#C7D2FE] mt-0.5">
+                {lowCount > 0
+                  ? `${lowCount} o'quvchi ${LOW}% dan past — ogohlantirish kerak`
+                  : `Barcha o'quvchilar ${LOW}% dan yuqori`}
+              </div>
+            </div>
           </div>
 
-          <Card className="border-border shadow-sm bg-bg-card overflow-hidden">
-            <CardContent className="p-0">
-              {groupStudents.length === 0 ? (
-                <div className="p-12 text-center text-text-muted flex flex-col items-center">
-                  <IconUsers size={48} className="mb-4 opacity-50 text-indigo-400" />
-                  <p className="font-medium text-lg">Bu guruhda o'quvchilar yo'q.</p>
-                </div>
-              ) : groupAttendances.length === 0 ? (
-                <div className="p-12 text-center text-text-muted flex flex-col items-center">
-                  <IconCalendarEvent size={48} className="mb-4 opacity-50 text-indigo-400" />
-                  <p className="font-medium text-lg">Bu guruh uchun hali davomat qilinmagan.</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader className="bg-bg-hover">
-                      <TableRow>
-                        <TableHead className="min-w-[250px] sticky left-0 bg-bg-hover z-10 shadow-[1px_0_0_0_var(--border)] font-bold text-text-primary text-sm uppercase tracking-wider">Ism Familiya</TableHead>
-                        {groupAttendances.map(att => (
-                          <TableHead key={att.id} className="text-center whitespace-nowrap px-4 text-xs font-bold uppercase tracking-wider text-text-secondary border-l border-border/50">
-                            {new Date(att.date).toLocaleDateString('uz-UZ', { day: '2-digit', month: 'short' })}
-                          </TableHead>
-                        ))}
-                        <TableHead className="text-center font-bold text-text-primary uppercase tracking-wider text-sm border-l border-border/50">Qoldirgan</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {groupStudents.map((student, idx) => {
-                        let absentCount = 0;
-                        return (
-                          <TableRow key={student.id} className={cn(idx % 2 === 0 ? 'bg-transparent' : 'bg-bg-base/30')}>
-                            <TableCell className="font-bold text-text-primary sticky left-0 z-10 shadow-[1px_0_0_0_var(--border)] bg-inherit">
-                              {student.firstName} {student.lastName}
-                            </TableCell>
-                            {groupAttendances.map(att => {
-                              const rec = att.records.find(r => r.studentId === student.id);
-                              const isPresent = rec ? rec.present : true;
-                              if (!isPresent) absentCount++;
-                              return (
-                                <TableCell key={att.id} className="text-center p-3 border-l border-border/50">
-                                  {isPresent ? (
-                                    <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                                      <IconCheck size={16} stroke={3} />
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                                      <IconX size={16} stroke={3} />
-                                    </span>
-                                  )}
-                                </TableCell>
-                              );
-                            })}
-                            <TableCell className="text-center border-l border-border/50">
-                              <span className={cn(
-                                "inline-flex items-center justify-center px-3 py-1 rounded-full text-sm font-black min-w-[3rem]",
-                                absentCount === 0 ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" :
-                                absentCount > 3 ? "bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 shadow-sm ring-1 ring-rose-500/30" : 
-                                "bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                              )}>
-                                {absentCount > 0 ? absentCount : '0'}
-                              </span>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {/* Desktop: KPI */}
+          <div className="hidden md:grid grid-cols-3 gap-3 stagger">
+            <div className="lift bg-bg-card border border-border rounded-[14px] p-4">
+              <div className="text-[13px] text-text-secondary">O'rtacha davomat</div>
+              <div className="font-display text-2xl font-extrabold mt-1 text-text-primary">
+                <CountUp value={avg} format={v => `${Math.round(v)}%`} />
+              </div>
+            </div>
+            <div className="lift bg-bg-card border border-border rounded-[14px] p-4">
+              <div className="text-[13px] text-text-secondary">O'tilgan darslar</div>
+              <div className="font-display text-2xl font-extrabold mt-1 text-text-primary">
+                <CountUp value={lessons.length} format={v => `${Math.round(v)} ta`} />
+              </div>
+            </div>
+            <div className={cn(
+              'lift rounded-[14px] p-4 border',
+              lowCount > 0 ? 'bg-danger/10 border-danger/25' : 'bg-success/10 border-success/25'
+            )}>
+              <div className={cn('text-[13px]', lowCount > 0 ? 'text-danger' : 'text-success')}>{LOW}% dan past</div>
+              <div className={cn('font-display text-2xl font-extrabold mt-1', lowCount > 0 ? 'text-danger' : 'text-success')}>
+                <CountUp value={lowCount} format={v => `${Math.round(v)} o'quvchi`} />
+              </div>
+            </div>
+          </div>
+
+          {/* Mobil: o'quvchilar ro'yxati */}
+          <div className="md:hidden bg-bg-card rounded-[18px] px-4 py-1">
+            <ul className="stagger">
+              {rows.map(r => {
+                const cells = r.cells.slice(mobileStart);
+                return (
+                  <li key={r.student.id} className="py-3 border-b border-border/60 last:border-b-0 flex flex-col gap-2">
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="font-semibold text-[15px] text-text-primary truncate">{r.student.firstName} {r.student.lastName}</span>
+                      <strong className={cn('tabular-nums', r.pct < LOW ? 'text-danger' : 'text-text-primary')}>{r.pct}%</strong>
+                    </div>
+                    <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${MOBILE_LESSONS}, minmax(0, 1fr))` }}>
+                      {cells.map((ok, i) => (
+                        <span
+                          key={i}
+                          title={`${fmtDate(lessons[mobileStart + i].date)} · ${ok ? 'Keldi' : 'Kelmadi'}`}
+                          className={cn('h-[22px] rounded-[5px] origin-bottom pop', ok ? 'bg-[#32D583]' : 'bg-[#F97066]')}
+                          style={{ animationDelay: `${120 + i * 25}ms` }}
+                        />
+                      ))}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          <div className="md:hidden flex gap-4 text-[13px] text-text-secondary px-1">
+            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-[3px] bg-[#32D583]" />Keldi</span>
+            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-[3px] bg-[#F97066]" />Kelmadi</span>
+          </div>
+
+          {/* Desktop: jadval */}
+          <section className="hidden md:block bg-bg-card border border-border rounded-2xl overflow-hidden rise">
+            <div className="px-5 py-3.5 flex gap-4 text-[13px] text-text-secondary border-b border-border/60">
+              <span className="flex items-center gap-1.5">
+                <span className="w-[22px] h-[22px] rounded-md bg-success/15 text-success flex items-center justify-center"><IconCheck size={14} stroke={3} /></span>Keldi
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-[22px] h-[22px] rounded-md bg-danger/15 text-danger flex items-center justify-center"><IconX size={14} stroke={3} /></span>Kelmadi
+              </span>
+            </div>
+            <div className="overflow-x-auto overflow-y-hidden">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="bg-bg-hover text-text-secondary">
+                    <th className="sticky left-0 z-10 bg-bg-hover px-5 py-3 text-left text-[13px] font-semibold min-w-[200px]">O'quvchi</th>
+                    {lessons.map(att => (
+                      <th key={att.id} className="px-1 py-3 text-center text-xs font-semibold w-11 whitespace-nowrap">{fmtDate(att.date)}</th>
+                    ))}
+                    <th className="px-5 py-3 text-right text-[13px] font-semibold">Davomat</th>
+                  </tr>
+                </thead>
+                <tbody className="stagger">
+                  {rows.map(r => (
+                    <tr key={r.student.id} className="border-t border-border/60 hover:bg-bg-hover/60 transition-colors">
+                      <td className="sticky left-0 z-10 bg-bg-card px-5 py-2.5 font-semibold text-text-primary whitespace-nowrap">
+                        {r.student.firstName} {r.student.lastName}
+                      </td>
+                      {r.cells.map((ok, i) => (
+                        <td key={lessons[i].id} className="px-1 py-1.5 text-center">
+                          <span
+                            aria-label={ok ? 'Keldi' : 'Kelmadi'}
+                            className={cn(
+                              'w-7 h-7 mx-auto rounded-[7px] flex items-center justify-center',
+                              ok ? 'bg-success/15 text-success' : 'bg-danger/15 text-danger'
+                            )}
+                          >
+                            {ok ? <IconCheck size={15} stroke={3} /> : <IconX size={15} stroke={3} />}
+                          </span>
+                        </td>
+                      ))}
+                      <td className={cn('px-5 py-2.5 text-right font-bold tabular-nums', r.pct < LOW ? 'text-danger' : 'text-text-primary')}>
+                        {r.pct}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
       )}
-    </motion.div>
+    </div>
   );
 };
+
+const EmptyState = ({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) => (
+  <div className="bg-bg-card border border-border rounded-2xl p-10 md:p-16 flex flex-col items-center text-center pop">
+    <div className="w-20 h-20 rounded-full bg-accent/10 text-accent flex items-center justify-center mb-5">{icon}</div>
+    <h3 className="text-lg font-bold text-text-primary mb-1">{title}</h3>
+    <p className="text-text-secondary max-w-sm">{text}</p>
+  </div>
+);
 
 export default AttendanceReportsPage;

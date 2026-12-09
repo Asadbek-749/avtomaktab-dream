@@ -1,35 +1,44 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import { prisma } from '../prisma';
 
 export interface AuthRequest extends Request {
   user?: {
     id: string;
     role: string;
-    branchId?: string;
+    branchId?: string | null;
   };
 }
 
-export const protect = (req: AuthRequest, res: Response, next: NextFunction) => {
-  let token;
+export const protect = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) {
+    return res.status(401).json({ message: 'Not authorized, no token' });
+  }
 
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    try {
-      token = req.headers.authorization.split(' ')[1];
-      if (!process.env.JWT_SECRET) {
-        throw new Error('JWT_SECRET is not defined');
-      }
-      const decoded = jwt.verify(token, process.env.JWT_SECRET) as any;
-      req.user = {
-        id: decoded.id,
-        role: decoded.role,
-        branchId: decoded.branchId
-      };
-      next();
-    } catch (error) {
-      res.status(401).json({ message: 'Not authorized, token failed' });
+  let decoded: any;
+  try {
+    const secret = process.env.JWT_SECRET;
+    if (!secret) throw new Error('JWT_SECRET is not defined');
+    decoded = jwt.verify(header.slice(7), secret, { algorithms: ['HS256'] });
+  } catch {
+    return res.status(401).json({ message: 'Not authorized, token failed' });
+  }
+
+  try {
+    // Token ichidagi eski rol/filialga emas, bazadagi joriy holatga tayanamiz:
+    // bloklangan, arxivlangan yoki roli o'zgargan xodim darhol cheklanadi.
+    const user = await prisma.user.findUnique({
+      where: { id: String(decoded?.id || '') },
+      select: { id: true, role: true, branchId: true, isActive: true, isDeleted: true },
+    });
+    if (!user || !user.isActive || user.isDeleted) {
+      return res.status(401).json({ message: 'Not authorized, account inactive' });
     }
-  } else {
-    res.status(401).json({ message: 'Not authorized, no token' });
+    req.user = { id: user.id, role: user.role, branchId: user.branchId };
+    next();
+  } catch {
+    res.status(500).json({ message: 'Server error' });
   }
 };
 

@@ -9,6 +9,7 @@ export default {
   "Arxiv": "Архив",
   "Analitika": "Аналитика",
   "Adminlar": "Админлар",
+  "Xodimlar": "Ходимлар",
   "Filiallar": "Филиаллар",
   "Moliya": "Молия",
   "Loglar": "Логлар",

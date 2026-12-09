@@ -1,18 +1,63 @@
 import express from 'express';
+import { z } from 'zod';
 import { prisma } from '../prisma';
 import { protect, authorize } from '../middleware/auth';
+import { branchFilter, canAccessBranch, forbid, id, isSuper, money, notFound, optId, optStr, parseBody, resolveBranch, str } from '../lib/guard';
 
 const router = express.Router();
 
 router.use(protect);
 
+const hoursNum = z.coerce.number().finite().min(0).max(500);
+const STATUS = z.enum(['active', 'completed', 'stopped', 'archived']);
+
+const baseFields = {
+  firstName: str(80).min(1),
+  lastName: str(80).min(1),
+  phone: str(30),
+  groupId: id,
+  branchId: optId,
+  instructorId: optId,
+  coursePrice: money,
+  paidAmount: money.optional(),
+  status: STATUS.optional(),
+  providedDocuments: z.record(z.any()).nullable().optional(),
+  drivingHoursRequired: hoursNum.optional(),
+  drivingHoursDone: hoursNum.optional(),
+  transmissionPreference: optStr(20),
+  pinfl: optStr(20),
+  passport: optStr(20),
+  additionalPhone: optStr(30),
+  practiceGroupId: optId,
+};
+const createSchema = z.object(baseFields);
+const updateSchema = z.object({
+  ...baseFields,
+  practiceStatus: z.enum(['not_started', 'waiting', 'in_progress', 'completed']).nullable().optional(),
+}).partial();
+
+/** Bog'langan yozuvlar shu filialga tegishli ekanini tekshiradi */
+const checkRelations = async (branchId: string, b: { groupId?: string; instructorId?: string | null; practiceGroupId?: string | null }) => {
+  if (b.groupId) {
+    const g = await prisma.group.findUnique({ where: { id: b.groupId }, select: { branchId: true } });
+    if (!g || g.branchId !== branchId) return 'Guruh bu filialga tegishli emas';
+  }
+  if (b.instructorId) {
+    const u = await prisma.user.findUnique({ where: { id: b.instructorId }, select: { role: true, branchId: true } });
+    if (!u || u.role !== 'instructor' || u.branchId !== branchId) return 'Instruktor bu filialga tegishli emas';
+  }
+  if (b.practiceGroupId) {
+    const p = await prisma.practiceGroup.findUnique({ where: { id: b.practiceGroupId }, select: { branchId: true } });
+    if (!p || p.branchId !== branchId) return 'Amaliyot guruhi bu filialga tegishli emas';
+  }
+  return null;
+};
+
 router.get('/', async (req: any, res: any) => {
   try {
-    const user = req.user;
-    const whereClause = user.role === 'superadmin' ? {} : { branchId: user.branchId };
-    const students = await prisma.student.findMany({ 
-      where: whereClause,
-      include: { group: true }
+    const students = await prisma.student.findMany({
+      where: branchFilter(req.user),
+      include: { group: true },
     });
     res.json(students);
   } catch (error) {
@@ -20,158 +65,84 @@ router.get('/', async (req: any, res: any) => {
   }
 });
 
-router.post('/', authorize('superadmin', 'admin'), async (req, res) => {
+router.post('/', authorize('superadmin', 'admin'), async (req: any, res) => {
   try {
-    console.log('Received student data:', req.body);
-    console.log('User ID:', (req as any).user.id);
-
-    // Extract only the fields that exist in Prisma schema
-    const {
-      firstName,
-      lastName,
-      phone,
-      groupId,
-      branchId,
-      instructorId,
-      coursePrice,
-      paidAmount,
-      status,
-      providedDocuments,
-      drivingHoursRequired,
-      drivingHoursDone,
-      transmissionPreference,
-      pinfl,
-      passport,
-      additionalPhone,
-      practiceGroupId
-    } = req.body;
-
-    const studentData: any = {
-      firstName,
-      lastName,
-      phone,
-      groupId,
-      branchId,
-      coursePrice: parseFloat(coursePrice),
-      paidAmount: parseFloat(paidAmount || 0),
-      status: status || 'active',
-      drivingHoursRequired: parseFloat(drivingHoursRequired || 20),
-      drivingHoursDone: parseFloat(drivingHoursDone || 0),
-      createdBy: (req as any).user.id
-    };
-
-    // Add optional fields only if they exist
-    if (instructorId) {
-      studentData.instructorId = instructorId;
-    }
-    if (transmissionPreference) {
-      studentData.transmissionPreference = transmissionPreference;
-    }
-    if (providedDocuments) {
-      studentData.providedDocuments = providedDocuments;
-    }
-    if (practiceGroupId !== undefined) {
-      studentData.practiceGroupId = practiceGroupId;
-    }
-    if (pinfl) {
-      studentData.pinfl = pinfl;
-    }
-    if (passport) {
-      studentData.passport = passport;
-    }
-    if (additionalPhone) {
-      studentData.additionalPhone = additionalPhone;
-    }
+    const body = parseBody(createSchema, req.body, res);
+    if (!body) return;
+    const branchId = resolveBranch(req.user, body.branchId);
+    if (!branchId) return res.status(400).json({ message: 'Filial tanlanishi shart' });
+    const relErr = await checkRelations(branchId, body);
+    if (relErr) return res.status(400).json({ message: relErr });
 
     const student = await prisma.student.create({
-      data: studentData
+      data: {
+        firstName: body.firstName,
+        lastName: body.lastName,
+        phone: body.phone,
+        groupId: body.groupId,
+        branchId,
+        coursePrice: body.coursePrice,
+        paidAmount: body.paidAmount ?? 0,
+        status: body.status || 'active',
+        drivingHoursRequired: body.drivingHoursRequired ?? 20,
+        drivingHoursDone: body.drivingHoursDone ?? 0,
+        createdBy: req.user.id,
+        instructorId: body.instructorId || null,
+        transmissionPreference: body.transmissionPreference ?? null,
+        providedDocuments: body.providedDocuments ?? undefined,
+        practiceGroupId: body.practiceGroupId ?? null,
+        pinfl: body.pinfl ?? null,
+        passport: body.passport ?? null,
+        additionalPhone: body.additionalPhone ?? null,
+      },
     });
 
-    console.log('Student created successfully:', student);
     res.status(201).json(student);
   } catch (error) {
-    console.error('Error creating student:', error);
-    res.status(500).json({
-      message: 'Server error',
-      error: (error as any).message,
-      details: (error as any).stack
-    });
+    console.error('Error creating student:', (error as any)?.message);
+    res.status(500).json({ message: 'Server error' });
   }
 });
 
-router.put('/:id', authorize('superadmin', 'admin'), async (req, res) => {
+router.put('/:id', authorize('superadmin', 'admin'), async (req: any, res) => {
   try {
-    console.log('Updating student:', req.params.id);
-    console.log('Update data:', req.body);
+    const body = parseBody(updateSchema, req.body, res);
+    if (!body) return;
+    const existing = await prisma.student.findUnique({ where: { id: String(req.params.id) }, select: { id: true, branchId: true } });
+    if (!existing) return notFound(res, "O'quvchi");
+    if (!canAccessBranch(req.user, existing.branchId)) return forbid(res);
 
-    // Extract only the fields that exist in Prisma schema
-    const {
-      firstName,
-      lastName,
-      phone,
-      groupId,
-      branchId,
-      instructorId,
-      coursePrice,
-      paidAmount,
-      status,
-      providedDocuments,
-      drivingHoursRequired,
-      drivingHoursDone,
-      transmissionPreference,
-      pinfl,
-      passport,
-      additionalPhone,
-      practiceGroupId,
-      practiceStatus
-    } = req.body;
+    // Boshqa filialga ko'chirish faqat superadmin uchun
+    let branchId = existing.branchId;
+    if (body.branchId && body.branchId !== existing.branchId) {
+      if (!isSuper(req.user)) return forbid(res);
+      branchId = body.branchId;
+    }
+    const relErr = await checkRelations(branchId, body);
+    if (relErr) return res.status(400).json({ message: relErr });
 
-    const updateData: any = {};
+    const data: any = { ...body, branchId };
+    if ('instructorId' in body) data.instructorId = body.instructorId || null;
+    if (data.providedDocuments === null) data.providedDocuments = undefined;
+    for (const k of Object.keys(data)) if (data[k] === undefined) delete data[k];
 
-    // Only add fields that are defined
-    if (firstName !== undefined) updateData.firstName = firstName;
-    if (lastName !== undefined) updateData.lastName = lastName;
-    if (phone !== undefined) updateData.phone = phone;
-    if (groupId !== undefined) updateData.groupId = groupId;
-    if (branchId !== undefined) updateData.branchId = branchId;
-    if (instructorId !== undefined) updateData.instructorId = instructorId;
-    if (coursePrice !== undefined) updateData.coursePrice = parseFloat(coursePrice);
-    if (paidAmount !== undefined) updateData.paidAmount = parseFloat(paidAmount);
-    if (status !== undefined) updateData.status = status;
-    if (providedDocuments !== undefined) updateData.providedDocuments = providedDocuments;
-    if (drivingHoursRequired !== undefined) updateData.drivingHoursRequired = parseFloat(drivingHoursRequired);
-    if (drivingHoursDone !== undefined) updateData.drivingHoursDone = parseFloat(drivingHoursDone);
-    if (transmissionPreference !== undefined) updateData.transmissionPreference = transmissionPreference;
-    if (pinfl !== undefined) updateData.pinfl = pinfl;
-    if (passport !== undefined) updateData.passport = passport;
-    if (additionalPhone !== undefined) updateData.additionalPhone = additionalPhone;
-    if (practiceGroupId !== undefined) updateData.practiceGroupId = practiceGroupId;
-    if (practiceStatus !== undefined) updateData.practiceStatus = practiceStatus;
-
-    const student = await prisma.student.update({
-      where: { id: req.params.id as string },
-      data: updateData
-    });
-
-    console.log('Student updated successfully:', student);
+    const student = await prisma.student.update({ where: { id: existing.id }, data });
     res.json(student);
   } catch (error) {
-    console.error('Error updating student:', error);
-    res.status(500).json({
-      message: 'Server error',
-      error: (error as any).message
-    });
+    console.error('Error updating student:', (error as any)?.message);
+    res.status(500).json({ message: 'Server error' });
   }
 });
-router.delete('/:id', authorize('superadmin', 'admin'), async (req, res) => {
+
+router.delete('/:id', authorize('superadmin', 'admin'), async (req: any, res) => {
   try {
-    const studentId = req.params.id as string;
-    await prisma.student.delete({
-      where: { id: studentId }
-    });
+    const existing = await prisma.student.findUnique({ where: { id: String(req.params.id) }, select: { id: true, branchId: true } });
+    if (!existing) return notFound(res, "O'quvchi");
+    if (!canAccessBranch(req.user, existing.branchId)) return forbid(res);
+    await prisma.student.delete({ where: { id: existing.id } });
     res.json({ message: 'Student deleted successfully' });
   } catch (error) {
-    console.error('Error deleting student:', error);
+    console.error('Error deleting student:', (error as any)?.message);
     res.status(500).json({ message: 'Server error' });
   }
 });

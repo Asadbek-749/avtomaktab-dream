@@ -6,6 +6,11 @@ import dotenv from 'dotenv';
 // Load environment variables
 dotenv.config();
 
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 16) {
+  console.error('JWT_SECRET .env faylida aniqlanmagan yoki juda qisqa (kamida 16 belgi). Server ishga tushmadi.');
+  process.exit(1);
+}
+
 const app = express();
 const PORT = process.env.PORT || 5000;
 
@@ -18,7 +23,8 @@ app.use(cors({
       },
   credentials: true
 }));
-app.use(express.json());
+app.disable('x-powered-by');
+app.use(express.json({ limit: '200kb' }));
 
 
 
